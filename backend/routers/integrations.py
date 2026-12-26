@@ -1,0 +1,251 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from pydantic import BaseModel, EmailStr
+from sqlalchemy.orm import Session
+
+from backend.audit import audit
+from backend.db import get_db
+from backend.models import BackupRecord, EmailOutbox, McpClient, User
+from backend.security import hash_token, new_secret, require_csrf, require_permission
+from backend.services.oauth import issue_access_token
+from backend.services.backup import create_backup, restore_backup
+from backend.services.edas import edas_status, import_edas_csv
+from backend.services.gmail import gmail_configured, probe_gmail, queue_email, send_outbox_item
+from backend.services.ollama import generate, ollama_status
+from backend.services.scholarly import lookup_crossref, lookup_orcid, lookup_scopus, search_crossref_title
+from backend.config import get_settings
+
+router = APIRouter(prefix="/api/admin", tags=["integrations"])
+
+
+class EmailIn(BaseModel):
+    to_address: EmailStr
+    subject: str
+    body: str
+    send_now: bool = False
+
+
+class QueryIn(BaseModel):
+    query: str
+
+
+class DoiIn(BaseModel):
+    doi: str
+
+
+class OrcidIn(BaseModel):
+    orcid: str
+
+
+class PromptIn(BaseModel):
+    prompt: str
+    system: str = "You are assisting the ICFCMA 2027 conference secretariat. Do not invent facts."
+
+
+class McpClientIn(BaseModel):
+    name: str = "ChatGPT"
+
+
+@router.get("/integrations")
+def integration_overview(user: User = Depends(require_permission("integrations")), db: Session = Depends(get_db)):
+    settings = get_settings()
+    return {
+        "gmail": {"configured": gmail_configured(), "status": "configured" if gmail_configured() else "unconfigured"},
+        "edas": edas_status(db),
+        "scopus": {
+            "configured": bool(settings.scopus_api_key),
+            "status": "configured" if settings.scopus_api_key else "unconfigured",
+        },
+        "orcid": {"configured": True, "status": "public_api", "note": "Public ORCID reads do not require a client secret."},
+        "crossref": {"configured": True, "status": "public_api", "mailto": settings.crossref_mailto},
+        "ollama": ollama_status(db),
+        "mcp": {"endpoint": "/mcp", "auth": "bearer"},
+    }
+
+
+@router.post("/integrations/gmail/probe")
+def gmail_probe(request: Request, user: User = Depends(require_permission("integrations")), db: Session = Depends(get_db)):
+    require_csrf(request)
+    result = probe_gmail(db)
+    audit(db, user.email, "gmail_probe", result["status"])
+    return result
+
+
+@router.post("/integrations/scopus")
+def scopus_search(
+    payload: QueryIn,
+    request: Request,
+    user: User = Depends(require_permission("integrations")),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    return lookup_scopus(payload.query, db)
+
+
+@router.post("/integrations/orcid")
+def orcid_lookup(
+    payload: OrcidIn,
+    request: Request,
+    user: User = Depends(require_permission("integrations")),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    return lookup_orcid(payload.orcid, db)
+
+
+@router.post("/integrations/crossref")
+def crossref_lookup(
+    payload: DoiIn,
+    request: Request,
+    user: User = Depends(require_permission("integrations")),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    return lookup_crossref(payload.doi, db)
+
+
+@router.post("/integrations/crossref/search")
+def crossref_search(
+    payload: QueryIn,
+    request: Request,
+    user: User = Depends(require_permission("integrations")),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    return search_crossref_title(payload.query, db)
+
+
+@router.post("/integrations/ollama")
+def ollama_generate(
+    payload: PromptIn,
+    request: Request,
+    user: User = Depends(require_permission("integrations")),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    result = generate(payload.prompt, payload.system)
+    audit(db, user.email, "ollama_generate", result.get("status", ""))
+    return result
+
+
+@router.post("/integrations/edas/import")
+async def edas_import(
+    request: Request,
+    file: UploadFile = File(...),
+    user: User = Depends(require_permission("integrations")),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    content = (await file.read()).decode("utf-8-sig")
+    result = import_edas_csv(db, file.filename or "edas.csv", content, user)
+    audit(db, user.email, "edas_import", f"{result['imported']} rows")
+    return result
+
+
+@router.post("/email")
+def create_email(
+    payload: EmailIn,
+    request: Request,
+    user: User = Depends(require_permission("email")),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    item = queue_email(db, payload.to_address, payload.subject, payload.body)
+    if payload.send_now:
+        item = send_outbox_item(db, item)
+    return {
+        "id": item.id,
+        "status": item.status,
+        "error": item.error,
+        "note": "If Gmail is not configured, the message stays queued locally and is not reported as sent.",
+    }
+
+
+@router.get("/email")
+def list_email(user: User = Depends(require_permission("email")), db: Session = Depends(get_db)):
+    rows = db.query(EmailOutbox).order_by(EmailOutbox.id.desc()).limit(100).all()
+    return {
+        "messages": [
+            {"id": r.id, "to": r.to_address, "subject": r.subject, "status": r.status, "error": r.error} for r in rows
+        ]
+    }
+
+
+@router.post("/backups")
+def backup_now(request: Request, user: User = Depends(require_permission("backups")), db: Session = Depends(get_db)):
+    require_csrf(request)
+    record = create_backup(db, user.email)
+    audit(db, user.email, "backup_create", record.filename)
+    return {"id": record.id, "filename": record.filename, "size_bytes": record.size_bytes}
+
+
+@router.get("/backups")
+def list_backups(user: User = Depends(require_permission("backups")), db: Session = Depends(get_db)):
+    rows = db.query(BackupRecord).order_by(BackupRecord.id.desc()).all()
+    return {
+        "backups": [
+            {"id": r.id, "filename": r.filename, "size_bytes": r.size_bytes, "created_at": r.created_at.isoformat()}
+            for r in rows
+        ]
+    }
+
+
+@router.post("/backups/{filename}/restore")
+def backup_restore(
+    filename: str,
+    request: Request,
+    user: User = Depends(require_permission("backups")),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    try:
+        result = restore_backup(db, filename)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return result
+
+
+@router.post("/mcp/clients")
+def create_mcp_client(
+    payload: McpClientIn,
+    request: Request,
+    user: User = Depends(require_permission("mcp")),
+    db: Session = Depends(get_db),
+):
+    require_csrf(request)
+    client_id = "icfcma_" + new_secret()[:16]
+    client_secret = new_secret()
+    row = McpClient(
+        name=payload.name,
+        client_id=client_id,
+        client_secret_hash=hash_token(client_secret),
+        scopes="conference:read conference:write committees:write cms:write email:write approvals:read",
+        redirect_uris='["https://chatgpt.com/connector_platform_oauth_redirect"]',
+        token_endpoint_auth_method="client_secret_post",
+    )
+    db.add(row)
+    db.commit()
+    token = issue_access_token(db, client_id, row.scopes, "")
+    audit(db, user.email, "mcp_client_create", client_id)
+    return {
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "access_token": token["access_token"],
+        "token_type": "Bearer",
+        "expires_in": token["expires_in"],
+        "scope": token["scope"],
+        "endpoint": "/mcp",
+        "note": "Store these values now. Secrets are not shown again.",
+    }
+
+
+@router.get("/mcp/clients")
+def list_mcp_clients(user: User = Depends(require_permission("mcp")), db: Session = Depends(get_db)):
+    rows = db.query(McpClient).all()
+    return {
+        "clients": [
+            {"id": r.id, "name": r.name, "client_id": r.client_id, "scopes": r.scopes, "is_active": r.is_active}
+            for r in rows
+        ]
+    }

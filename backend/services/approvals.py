@@ -1,0 +1,186 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import Session
+
+from backend.audit import audit
+from backend.models import ApprovalRequest, CommitteeMember, ContentBlock, Correspondence, Submission, User
+from backend.serialize import committee_dict, content_dict
+from backend.services.gmail import queue_email, send_outbox_item
+
+
+def create_approval(db: Session, kind: str, payload: dict, requested_by: str) -> ApprovalRequest:
+    row = ApprovalRequest(
+        kind=kind,
+        payload_json=json.dumps(payload, ensure_ascii=False),
+        status="pending",
+        requested_by=requested_by,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    audit(db, requested_by, "approval_requested", f"{kind}:{row.id}")
+    return row
+
+
+def approval_dict(row: ApprovalRequest) -> dict:
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "payload": json.loads(row.payload_json or "{}"),
+        "status": row.status,
+        "requested_by": row.requested_by,
+        "decided_by": row.decided_by,
+        "decision_note": row.decision_note,
+        "result": json.loads(row.result_json) if row.result_json else None,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+    }
+
+
+def reject_approval(db: Session, row: ApprovalRequest, actor: str, note: str = "") -> ApprovalRequest:
+    if row.status != "pending":
+        raise ValueError("Approval is not pending")
+    row.status = "rejected"
+    row.decided_by = actor
+    row.decision_note = note
+    row.decided_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(row)
+    audit(db, actor, "approval_rejected", str(row.id))
+    return row
+
+
+def approve_approval(db: Session, row: ApprovalRequest, actor: str, note: str = "") -> ApprovalRequest:
+    if row.status != "pending":
+        raise ValueError("Approval is not pending")
+    payload = json.loads(row.payload_json or "{}")
+    result = _apply(db, row.kind, payload, actor)
+    row.status = "approved"
+    row.decided_by = actor
+    row.decision_note = note
+    row.result_json = json.dumps(result, ensure_ascii=False)
+    row.decided_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(row)
+    audit(db, actor, "approval_approved", f"{row.kind}:{row.id}")
+    return row
+
+
+def _apply(db: Session, kind: str, payload: dict, actor: str) -> dict:
+    if kind == "committee_upsert":
+        member_id = payload.get("id")
+        row = db.get(CommitteeMember, member_id) if member_id else None
+        if not row:
+            row = CommitteeMember(name_en=payload.get("name_en") or "Unnamed")
+            db.add(row)
+        for field in [
+            "committee_type",
+            "track",
+            "name_en",
+            "name_ar",
+            "affiliation_en",
+            "affiliation_ar",
+            "country_en",
+            "country_ar",
+            "expertise_en",
+            "expertise_ar",
+            "orcid",
+            "role_note_en",
+            "role_note_ar",
+            "published",
+            "sort_order",
+        ]:
+            if field in payload and payload[field] is not None:
+                setattr(row, field, payload[field])
+        db.commit()
+        db.refresh(row)
+        return committee_dict(row)
+    if kind == "committee_delete":
+        row = db.get(CommitteeMember, int(payload["id"]))
+        if not row:
+            raise ValueError("Committee member not found")
+        db.delete(row)
+        db.commit()
+        return {"deleted": payload["id"]}
+    if kind == "content_upsert":
+        row = db.query(ContentBlock).filter_by(key=payload["key"], lang=payload["lang"]).first()
+        if not row:
+            row = ContentBlock(key=payload["key"], lang=payload["lang"])
+            db.add(row)
+        row.title = payload.get("title", "")
+        row.body = payload.get("body", "")
+        row.published = bool(payload.get("published", True))
+        db.commit()
+        db.refresh(row)
+        return content_dict(row)
+    if kind == "email_send":
+        item = queue_email(db, payload["to_address"], payload["subject"], payload["body"])
+        if payload.get("send_now"):
+            item = send_outbox_item(db, item)
+        correspondence = Correspondence(
+            submission_id=payload.get("submission_id"),
+            kind=payload.get("kind", "general"),
+            to_address=payload["to_address"],
+            subject=payload["subject"],
+            body=payload["body"],
+            status=item.status,
+            email_outbox_id=item.id,
+        )
+        db.add(correspondence)
+        db.commit()
+        db.refresh(correspondence)
+        return {
+            "correspondence_id": correspondence.id,
+            "email_id": item.id,
+            "status": item.status,
+            "error": item.error,
+        }
+    if kind == "acceptance_track":
+        submission = db.get(Submission, int(payload["submission_id"]))
+        if not submission:
+            raise ValueError("Submission not found")
+        status = payload.get("status", "accepted")
+        if status not in {"accepted", "rejected", "minor_revision", "major_revision"}:
+            raise ValueError("Invalid decision status")
+        submission.status = status
+        submission.decision_note = payload.get("decision_note", "")
+        db.commit()
+        email_result = None
+        if payload.get("notify") and payload.get("to_address"):
+            subject = payload.get("subject") or f"ICFCMA 2027 decision for {submission.code}"
+            body = payload.get("body") or (
+                f"Decision for {submission.code}: {status}. "
+                "Acceptance for presentation does not guarantee publication."
+            )
+            item = queue_email(db, payload["to_address"], subject, body)
+            if payload.get("send_now"):
+                item = send_outbox_item(db, item)
+            correspondence = Correspondence(
+                submission_id=submission.id,
+                kind="acceptance" if status == "accepted" else "decision",
+                to_address=payload["to_address"],
+                subject=subject,
+                body=body,
+                status=item.status,
+                email_outbox_id=item.id,
+            )
+            db.add(correspondence)
+            db.commit()
+            email_result = {"status": item.status, "error": item.error, "correspondence_id": correspondence.id}
+        return {"submission_id": submission.id, "status": submission.status, "email": email_result}
+    raise ValueError(f"Unknown approval kind: {kind}")
+
+
+def correspondence_dict(row: Correspondence) -> dict:
+    return {
+        "id": row.id,
+        "submission_id": row.submission_id,
+        "kind": row.kind,
+        "to_address": row.to_address,
+        "subject": row.subject,
+        "status": row.status,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }

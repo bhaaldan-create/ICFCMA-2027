@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ICFCMA 2027 · Administration</title>
+  <link rel="icon" href="/logo.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="/static/admin/admin.css?v=3">
+</head>
+<body>
+  <div id="login" class="login-wrap">
+    <form id="login-form" class="panel">
+      <img src="/logo.png" alt="" width="72" height="72">
+      <h1>ICFCMA 2027</h1>
+      <p>Administration dashboard</p>
+      <label>Email <input name="email" type="email" required></label>
+      <label>Password <input name="password" type="password" required></label>
+      <button type="submit">Sign in</button>
+      <p id="login-error" class="error" hidden></p>
+    </form>
+  </div>
+  <div id="app" hidden>
+    <aside>
+      <div class="brand"><img src="/logo.png" alt=""><strong>ICFCMA 2027</strong><small>Administration</small></div>
+      <nav>
+        <button data-view="overview" class="active">Overview</button>
+        <button data-view="content">Content AR/EN</button>
+        <button data-view="committees">Committees</button>
+        <button data-view="submissions">Submissions</button>
+        <button data-view="reviews">Peer review</button>
+        <button data-view="publishers">Publishers</button>
+        <button data-view="integrations">Integrations</button>
+        <button data-view="users">Users</button>
+        <button data-view="backups">Backups</button>
+        <button data-view="approvals">Approvals</button>
+        <button data-view="mcp">MCP / ChatGPT</button>
+      </nav>
+      <button id="logout" class="ghost">Sign out</button>
+    </aside>
+    <main>
+      <header>
+        <div>
+          <h2 id="view-title">Overview</h2>
+          <p id="who"></p>
+        </div>
+        <a href="/" target="_blank">Public site</a>
+      </header>
+      <section id="view"></section>
+    </main>
+  </div>
+  <script src="/static/admin/admin.js"></script>
+</body>
+</html>

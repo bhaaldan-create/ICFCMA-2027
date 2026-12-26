@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ICFCMA 2027 · Portal</title>
+  <link rel="icon" href="/logo.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="/static/portal/portal.css">
+</head>
+<body>
+  <header>
+    <a href="/"><img src="/logo.png" alt="" width="56" height="56"> ICFCMA 2027</a>
+    <nav>
+      <a href="/">English site</a>
+      <a href="/ar.html">الموقع العربي</a>
+      <a href="/admin">Administration</a>
+    </nav>
+  </header>
+  <main>
+    <section class="card" id="auth-card">
+      <h1>Author and reviewer portal</h1>
+      <p>Create an author account or sign in to submit a manuscript and complete assigned reviews.</p>
+      <form id="login-form">
+        <input name="email" type="email" placeholder="Email" required>
+        <input name="password" type="password" placeholder="Password" required>
+        <button>Sign in</button>
+      </form>
+      <form id="register-form">
+        <input name="full_name" placeholder="Full name" required>
+        <input name="email" type="email" placeholder="Email" required>
+        <input name="password" type="password" placeholder="Password (10+ characters)" required>
+        <button>Register as author</button>
+      </form>
+      <p id="auth-error" class="error" hidden></p>
+    </section>
+    <section class="card" id="work" hidden>
+      <div class="row"><strong id="who"></strong><button id="logout" type="button">Sign out</button></div>
+      <h2>New submission</h2>
+      <form id="submit-form">
+        <input name="title" placeholder="Title" required>
+        <textarea name="abstract" placeholder="Abstract (200-300 words)" required></textarea>
+        <input name="keywords" placeholder="Keywords">
+        <select name="track">
+          <option value="management">Management Sciences</option>
+          <option value="economics">Economics and Finance</option>
+          <option value="accounting">Accounting Sciences</option>
+          <option value="interdisciplinary">Interdisciplinary Research</option>
+          <option value="technical">Technical Research</option>
+        </select>
+        <input name="author_name" placeholder="Corresponding author name" required>
+        <input name="author_orcid" placeholder="ORCID (optional)">
+        <textarea name="funding" placeholder="Funding disclosure"></textarea>
+        <textarea name="conflicts" placeholder="Conflicts of interest"></textarea>
+        <textarea name="ai_disclosure" placeholder="Generative AI disclosure"></textarea>
+        <input name="manuscript" type="file" accept=".pdf,.docx,.txt" required>
+        <button>Submit manuscript</button>
+      </form>
+      <h2>My submissions</h2>
+      <div id="subs"></div>
+      <h2>Assigned reviews</h2>
+      <div id="reviews"></div>
+    </section>
+  </main>
+  <script src="/static/portal/portal.js"></script>
+</body>
+</html>
