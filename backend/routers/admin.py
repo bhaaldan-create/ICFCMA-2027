@@ -68,6 +68,22 @@ class PublisherIn(BaseModel):
 def dashboard(user: User = Depends(require_permission("admin")), db: Session = Depends(get_db)):
     from backend.models import IntegrityReport, Review, Submission
 
+    from datetime import datetime, timezone
+
+    from backend.models import ApprovalRequest, AuditLog
+    from backend.services.automation import control_center_state
+    from backend.services.edas import edas_status
+    from backend.services.gmail import gmail_configured, inbox_status
+    from backend.services.ollama import ollama_status
+
+    today = datetime.now(timezone.utc).date().isoformat()
+    logs = db.query(AuditLog).order_by(AuditLog.id.desc()).limit(40).all()
+    errors = [
+        {"id": row.id, "action": row.action, "detail": row.detail, "created_at": row.created_at.isoformat() if row.created_at else None}
+        for row in logs
+        if "fail" in (row.action or "").lower() or "error" in (row.action or "").lower() or "failed" in (row.detail or "").lower()
+    ]
+    automation = control_center_state(db)
     return {
         "users": db.query(User).count(),
         "submissions": db.query(Submission).count(),
@@ -76,6 +92,21 @@ def dashboard(user: User = Depends(require_permission("admin")), db: Session = D
         "committee_members": db.query(CommitteeMember).count(),
         "publishers": db.query(Publisher).count(),
         "content_blocks": db.query(ContentBlock).count(),
+        "pending_approvals": db.query(ApprovalRequest).filter_by(status="pending").count(),
+        "gmail": "configured" if gmail_configured() else "unconfigured",
+        "inbox": inbox_status(),
+        "edas": edas_status(db).get("status"),
+        "ollama": ollama_status(db).get("status"),
+        "automation": automation,
+        "errors": errors[:10],
+        "completed_operations": automation.get("history", [])[:10],
+        "daily_report": {
+            "date": today,
+            "runs_today": len([row for row in automation.get("history", []) if str(row.get("created_at") or "").startswith(today)]),
+            "pending_approvals": db.query(ApprovalRequest).filter_by(status="pending").count(),
+            "draft_only": automation.get("draft_only"),
+            "external_actions_authorized": automation.get("external_actions_authorized"),
+        },
     }
 
 
@@ -190,12 +221,32 @@ def create_committee(
     require_csrf(request)
     if payload.committee_type not in {"scientific", "organizing"}:
         raise HTTPException(status_code=400, detail="committee_type must be scientific or organizing")
-    row = CommitteeMember(**payload.model_dump())
-    db.add(row)
+    row = None
+    if payload.orcid:
+        row = (
+            db.query(CommitteeMember)
+            .filter_by(committee_type=payload.committee_type, orcid=payload.orcid)
+            .first()
+        )
+    if not row:
+        row = (
+            db.query(CommitteeMember)
+            .filter_by(committee_type=payload.committee_type, name_en=payload.name_en)
+            .first()
+        )
+    created = row is None
+    if not row:
+        row = CommitteeMember(**payload.model_dump())
+        db.add(row)
+    else:
+        for key, value in payload.model_dump().items():
+            setattr(row, key, value)
     db.commit()
     db.refresh(row)
-    audit(db, user.email, "committee_create", row.name_en)
-    return committee_dict(row)
+    audit(db, user.email, "committee_create" if created else "committee_update", row.name_en)
+    result = committee_dict(row)
+    result["duplicate_prevented"] = not created
+    return result
 
 
 @router.put("/committees/{member_id}")

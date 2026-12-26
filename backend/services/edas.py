@@ -83,6 +83,24 @@ def import_edas_csv(db: Session, filename: str, content: str, actor: User) -> di
     }
 
 
+def export_edas_csv(db: Session) -> str:
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=["paper", "title", "abstract", "keywords", "track", "status"])
+    writer.writeheader()
+    for row in db.query(Submission).order_by(Submission.id).all():
+        writer.writerow(
+            {
+                "paper": row.edas_paper_id or row.code,
+                "title": row.title,
+                "abstract": row.abstract,
+                "keywords": row.keywords,
+                "track": row.track,
+                "status": row.status,
+            }
+        )
+    return output.getvalue()
+
+
 def _record(db: Session, configured: bool, status: str, detail: str) -> None:
     row = db.query(IntegrationState).filter_by(name="edas").first()
     if not row:

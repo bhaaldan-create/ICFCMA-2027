@@ -212,6 +212,10 @@ def seed_if_needed(db: Session) -> dict:
         )
         db.commit()
 
+    from backend.services.automation import ensure_defaults
+
+    ensure_defaults(db)
+
     for name in ["gmail", "edas", "scopus", "orcid", "crossref", "ollama", "mcp"]:
         if not db.query(IntegrationState).filter_by(name=name).first():
             db.add(IntegrationState(name=name, configured=False, last_status="never_checked"))

@@ -21,6 +21,19 @@ def test_unconfigured_integrations_are_honest(admin_session: TestClient):
     assert email.json()["status"] == "queued_unconfigured"
 
 
+def test_edas_csv_export(admin_session: TestClient):
+    exported = admin_session.get("/api/admin/integrations/edas/export")
+    assert exported.status_code == 200, exported.text
+    assert "title" in exported.json()["csv"]
+    assert exported.json()["source"] == "local_database"
+
+
+def test_inbox_is_honest_when_unconfigured(admin_session: TestClient):
+    inbox = admin_session.get("/api/admin/integrations/gmail/inbox")
+    assert inbox.status_code == 200
+    assert inbox.json()["status"] == "unconfigured"
+
+
 def test_edas_csv_import(admin_session: TestClient):
     csv_body = "paper,title,abstract,status\n101,Imported EDAS paper,Abstract text,submitted\n"
     response = admin_session.post(

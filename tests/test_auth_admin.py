@@ -50,3 +50,17 @@ def test_committee_management(admin_session: TestClient):
     listed = admin_session.get("/api/admin/committees?committee_type=organizing")
     names = [m["name_en"] for m in listed.json()["members"]]
     assert "Test Organizer" in names
+    again = admin_session.post(
+        "/api/admin/committees",
+        json={
+            "committee_type": "organizing",
+            "name_en": "Test Organizer",
+            "name_ar": "منظم تجريبي",
+            "published": True,
+            "sort_order": 50,
+        },
+    )
+    assert again.status_code == 200
+    assert again.json()["duplicate_prevented"] is True
+    listed = admin_session.get("/api/admin/committees?committee_type=organizing")
+    assert [m["name_en"] for m in listed.json()["members"]].count("Test Organizer") == 1

@@ -26,6 +26,8 @@ Then open:
 - http://127.0.0.1:8080/portal
 - http://127.0.0.1:8080/admin
 
+The admin dashboard includes the bilingual Automation Control Center. Monitoring and draft-only automation start first. External actions stay blocked until an administrator authorizes them.
+
 Copy `.env.example` to `.env` for local secrets. Do not commit `.env` or `data/`.
 
 ## Tests

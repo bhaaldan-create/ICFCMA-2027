@@ -10,8 +10,8 @@ from backend.models import BackupRecord, EmailOutbox, McpClient, User
 from backend.security import hash_token, new_secret, require_csrf, require_permission
 from backend.services.oauth import issue_access_token
 from backend.services.backup import create_backup, restore_backup
-from backend.services.edas import edas_status, import_edas_csv
-from backend.services.gmail import gmail_configured, probe_gmail, queue_email, send_outbox_item
+from backend.services.edas import edas_status, export_edas_csv, import_edas_csv
+from backend.services.gmail import gmail_configured, probe_gmail, queue_email, read_inbox, send_outbox_item
 from backend.services.ollama import generate, ollama_status
 from backend.services.scholarly import lookup_crossref, lookup_orcid, lookup_scopus, search_crossref_title
 from backend.config import get_settings
@@ -140,6 +140,25 @@ async def edas_import(
     content = (await file.read()).decode("utf-8-sig")
     result = import_edas_csv(db, file.filename or "edas.csv", content, user)
     audit(db, user.email, "edas_import", f"{result['imported']} rows")
+    return result
+
+
+@router.get("/integrations/edas/export")
+def edas_export(user: User = Depends(require_permission("integrations")), db: Session = Depends(get_db)):
+    csv_text = export_edas_csv(db)
+    audit(db, user.email, "edas_export", "local spreadsheet export")
+    return {
+        "filename": "icfcma-edas-export.csv",
+        "csv": csv_text,
+        "source": "local_database",
+        "note": "Exported from this database. No live EDAS API call was made.",
+    }
+
+
+@router.get("/integrations/gmail/inbox")
+def gmail_inbox(user: User = Depends(require_permission("integrations")), db: Session = Depends(get_db)):
+    result = read_inbox()
+    audit(db, user.email, "gmail_inbox", result.get("status", ""))
     return result
 
 

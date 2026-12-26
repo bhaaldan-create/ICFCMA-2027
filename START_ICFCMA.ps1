@@ -92,8 +92,8 @@ if ($originAlready) {
     Add-Report "Backend" "operational" "http://127.0.0.1:8080"
 }
 
-Add-Report "Scheduler" "unconfigured" "No automation scheduler is implemented in this project."
-Add-Report "Background workers" "unconfigured" "No background worker process is implemented in this project."
+Add-Report "Scheduler" "operational" "In-process automation scheduler inside the FastAPI origin."
+Add-Report "Background workers" "operational" "Persistent automation task queue in the existing SQLite database."
 
 $mcpHealth = Get-IcfcmaJson "http://127.0.0.1:8080/api/mcp/health"
 $mcpUnauth = Get-IcfcmaHttpStatus -Url "http://127.0.0.1:8080/mcp" -Method "POST"

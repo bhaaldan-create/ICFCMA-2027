@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import imaplib
 import smtplib
 from datetime import datetime, timezone
 from email.message import EmailMessage
+from email.utils import make_msgid
 
 from sqlalchemy.orm import Session
 
@@ -23,7 +25,49 @@ def queue_email(db: Session, to_address: str, subject: str, body: str) -> EmailO
     return item
 
 
+def inbox_status() -> dict:
+    if not gmail_configured():
+        return {
+            "configured": False,
+            "status": "unconfigured",
+            "detail": "Gmail IMAP credentials are not configured. Inbox reading is unavailable.",
+        }
+    settings = get_settings()
+    try:
+        with imaplib.IMAP4_SSL("imap.gmail.com", 993) as imap:
+            imap.login(settings.gmail_smtp_user, settings.gmail_smtp_password)
+            imap.select("INBOX", readonly=True)
+            status, data = imap.search(None, "ALL")
+            count = len((data[0] or b"").split()) if status == "OK" else 0
+        return {"configured": True, "status": "ok", "messages": count, "detail": "IMAP login succeeded."}
+    except Exception as exc:  # noqa: BLE001
+        return {"configured": True, "status": "error", "detail": str(exc)}
+
+
+def read_inbox(limit: int = 10) -> dict:
+    status = inbox_status()
+    if status["status"] != "ok":
+        return {**status, "messages": []}
+    settings = get_settings()
+    messages = []
+    with imaplib.IMAP4_SSL("imap.gmail.com", 993) as imap:
+        imap.login(settings.gmail_smtp_user, settings.gmail_smtp_password)
+        imap.select("INBOX", readonly=True)
+        _, data = imap.search(None, "ALL")
+        ids = (data[0] or b"").split()[-limit:]
+        for msg_id in ids:
+            _, payload = imap.fetch(msg_id, "(RFC822.HEADER)")
+            raw = payload[0][1] if payload and payload[0] else b""
+            messages.append({"id": msg_id.decode(), "header": raw.decode("utf-8", errors="replace")[:2000]})
+    return {"configured": True, "status": "ok", "messages": messages}
+
+
 def send_outbox_item(db: Session, item: EmailOutbox) -> EmailOutbox:
+    if item.status == "sent":
+        item.error = "Message was already sent. Delivery was not retried."
+        db.commit()
+        db.refresh(item)
+        return item
     settings = get_settings()
     if not gmail_configured():
         item.status = "queued_unconfigured"
@@ -37,6 +81,7 @@ def send_outbox_item(db: Session, item: EmailOutbox) -> EmailOutbox:
     message["From"] = settings.gmail_from or settings.gmail_smtp_user
     message["To"] = item.to_address
     message["Subject"] = item.subject
+    message["Message-ID"] = make_msgid(domain="icfcma.local")
     message.set_content(item.body)
     try:
         with smtplib.SMTP(settings.gmail_smtp_host, settings.gmail_smtp_port, timeout=20) as smtp:

@@ -72,6 +72,11 @@ Useful MCP tools:
 - `integration_status`
 - `lookup_orcid_id`, `lookup_doi`, `search_scopus`
 - `ask_local_ollama`
+- `list_automation_workflows`, `request_automation_update`, `request_automation_run`, `request_external_actions_authorization`
+
+## Automation Control Center
+
+One in-process scheduler, one persistent task queue, one approval inbox, and one audit log cover five workflow groups: Email and Committees; Manuscripts and Peer Review; Publishers; Website and EDAS; Monitoring, Reports and Backups. Default mode is draft-only. External actions stay blocked until an administrator authorizes them after integration testing.
 
 ChatGPT must treat tool results as the source of truth. If a tool returns `unconfigured`, `unavailable`, or an HTTP error, report that status. Do not invent Scopus hits, Gmail delivery, EDAS sync, publisher confirmation, or plagiarism scores.
 

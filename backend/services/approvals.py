@@ -171,6 +171,17 @@ def _apply(db: Session, kind: str, payload: dict, actor: str) -> dict:
             db.commit()
             email_result = {"status": item.status, "error": item.error, "correspondence_id": correspondence.id}
         return {"submission_id": submission.id, "status": submission.status, "email": email_result}
+    if kind == "automation_review":
+        return {"reviewed": True, "workflow": payload.get("workflow"), "draft_id": payload.get("draft_id")}
+    if kind == "automation_workflow":
+        from backend.services.automation import update_workflow, workflow_dict
+
+        row = update_workflow(db, payload["key"], payload, actor)
+        return workflow_dict(row)
+    if kind == "automation_external":
+        from backend.services.automation import authorize_external_actions
+
+        return authorize_external_actions(db, actor, bool(payload.get("authorized")))
     raise ValueError(f"Unknown approval kind: {kind}")
 
 

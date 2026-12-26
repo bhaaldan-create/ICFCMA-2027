@@ -405,6 +405,63 @@ def build_mcp() -> MCPServer:
         return generate(prompt, "You assist ICFCMA 2027. Do not invent unpublished facts.")
 
     @mcp.tool()
+    def list_automation_workflows() -> dict:
+        """List the five automation workflows, queue, and recent execution history."""
+        db = _db()
+        try:
+            from backend.services.automation import control_center_state
+
+            return control_center_state(db)
+        finally:
+            db.close()
+
+    @mcp.tool()
+    def request_automation_update(
+        key: str,
+        enabled: bool | None = None,
+        mode: str = "",
+        interval_minutes: int = -1,
+    ) -> dict:
+        """Request a workflow change. The change stays pending until an administrator approves it."""
+        _require_scope("conference:write")
+        db = _db()
+        try:
+            payload = {"key": key}
+            if enabled is not None:
+                payload["enabled"] = enabled
+            if mode:
+                payload["mode"] = mode
+            if interval_minutes >= 0:
+                payload["interval_minutes"] = interval_minutes
+            row = create_approval(db, "automation_workflow", payload, _actor())
+            return {"approval": approval_dict(row), "applied": False}
+        finally:
+            db.close()
+
+    @mcp.tool()
+    def request_automation_run(key: str) -> dict:
+        """Run a workflow now in draft or monitoring mode. External sends still require administrator authorization."""
+        _require_scope("conference:write")
+        db = _db()
+        try:
+            from backend.services.automation import run_dict, run_now
+
+            return run_dict(run_now(db, key, _actor()))
+        finally:
+            db.close()
+
+    @mcp.tool()
+    def request_external_actions_authorization(authorized: bool = True) -> dict:
+        """Request administrator authorization before any external automation action can run."""
+        _require_scope("conference:write")
+        db = _db()
+        try:
+            row = create_approval(db, "automation_external", {"authorized": authorized}, _actor())
+            return {"approval": approval_dict(row), "applied": False}
+        finally:
+            db.close()
+
+    @mcp.tool()
     def mcp_health() -> dict:
         """Check MCP database connectivity and integration honesty flags."""
         db = _db()

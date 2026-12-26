@@ -1,4 +1,49 @@
-const state = { csrf: "", user: null, view: "overview" };
+const state = { csrf: "", user: null, view: "overview", lang: "en" };
+
+const I18N = {
+  en: {
+    automation: "Automation Control Center",
+    draftOnly: "Draft-only mode is on. External actions stay blocked until an administrator authorizes them.",
+    authorized: "External actions authorized",
+    unauthorized: "External actions not authorized",
+    enable: "Enable",
+    disable: "Disable",
+    runNow: "Run now",
+    history: "Execution history",
+    queue: "Task queue",
+    language: "العربية",
+    save: "Save schedule",
+    interval: "Interval (minutes)",
+    last: "Last status",
+    enabled: "enabled",
+    disabled: "disabled",
+    confirmAuth: "Authorize external automation actions? Monitoring and drafts do not need this.",
+    empty: "No records yet.",
+  },
+  ar: {
+    automation: "مركز التحكم بالأتمتة",
+    draftOnly: "وضع المسودة فقط مفعّل. تبقى الإجراءات الخارجية محظورة حتى يأذن بها المسؤول.",
+    authorized: "الإجراءات الخارجية مأذون بها",
+    unauthorized: "الإجراءات الخارجية غير مأذون بها",
+    enable: "تفعيل",
+    disable: "إيقاف",
+    runNow: "تشغيل الآن",
+    history: "سجل التنفيذ",
+    queue: "طابور المهام",
+    language: "English",
+    save: "حفظ الجدولة",
+    interval: "الفاصل (دقائق)",
+    last: "آخر حالة",
+    enabled: "مفعّل",
+    disabled: "متوقف",
+    confirmAuth: "هل تأذن بالإجراءات الخارجية للأتمتة؟ المراقبة والمسودات لا تحتاج هذا الإذن.",
+    empty: "لا توجد سجلات بعد.",
+  },
+};
+
+function t(key) {
+  return I18N[state.lang][key] || key;
+}
 
 function csrf() {
   const match = document.cookie.match(/(?:^|; )icfcma_csrf=([^;]+)/);
@@ -63,7 +108,7 @@ document.querySelectorAll("aside nav button").forEach((button) => {
     document.querySelectorAll("aside nav button").forEach((b) => b.classList.remove("active"));
     button.classList.add("active");
     state.view = button.dataset.view;
-    document.getElementById("view-title").textContent = button.textContent;
+    document.getElementById("view-title").textContent = state.view === "automation" ? t("automation") : button.textContent;
     render();
   });
 });
@@ -73,6 +118,7 @@ async function render() {
   view.innerHTML = "<p class='muted'>Loading…</p>";
   try {
     if (state.view === "overview") return renderOverview(view);
+    if (state.view === "automation") return renderAutomation(view);
     if (state.view === "content") return renderContent(view);
     if (state.view === "committees") return renderCommittees(view);
     if (state.view === "submissions") return renderSubmissions(view);
@@ -88,11 +134,92 @@ async function render() {
   }
 }
 
+async function renderAutomation(view) {
+  const data = await api("/api/admin/automation");
+  const dir = state.lang === "ar" ? "rtl" : "ltr";
+  document.getElementById("view-title").textContent = t("automation");
+  view.innerHTML = "<div class='automation' dir='" + dir + "'>" +
+    "<div class='row'><button id='lang-toggle'>" + t("language") + "</button>" +
+    "<button id='auth-toggle'>" + (data.external_actions_authorized ? t("authorized") : t("unauthorized")) + "</button></div>" +
+    "<p class='muted'>" + t("draftOnly") + "</p>" +
+    "<div class='cards'>" + data.workflows.map((wf) => {
+      const name = state.lang === "ar" ? wf.name_ar : wf.name_en;
+      return "<article class='card workflow'><h3>" + name + "</h3>" +
+        "<p>" + wf.mode + " · " + (wf.enabled ? t("enabled") : t("disabled")) + "</p>" +
+        "<p class='muted'>" + t("interval") + ": " + wf.interval_minutes + " · " + t("last") + ": " + (wf.last_status || "") + "</p>" +
+        "<div class='row'><button data-enable='" + wf.key + "' data-on='" + (!wf.enabled) + "'>" + (wf.enabled ? t("disable") : t("enable")) + "</button>" +
+        "<select data-mode='" + wf.key + "'><option" + (wf.mode === "automatic" ? " selected" : "") + ">automatic</option><option" + (wf.mode === "approval" ? " selected" : "") + ">approval</option><option" + (wf.mode === "manual" ? " selected" : "") + ">manual</option></select>" +
+        "<input data-interval='" + wf.key + "' type='number' min='0' value='" + wf.interval_minutes + "' aria-label='" + t("interval") + "'>" +
+        "<button data-save='" + wf.key + "'>" + t("save") + "</button>" +
+        "<button data-run='" + wf.key + "'>" + t("runNow") + "</button></div></article>";
+    }).join("") + "</div>" +
+    "<h3>" + t("queue") + "</h3>" + table(["id", "workflow_key", "trigger", "status", "requested_by"], data.queue) +
+    "<h3>" + t("history") + "</h3>" + table(["id", "workflow_key", "trigger", "mode", "status", "summary"], data.history) +
+    "</div>";
+  document.getElementById("lang-toggle").onclick = () => {
+    state.lang = state.lang === "en" ? "ar" : "en";
+    render();
+  };
+  document.getElementById("auth-toggle").onclick = async () => {
+    const next = !data.external_actions_authorized;
+    if (next && !confirm(t("confirmAuth"))) return;
+    await api("/api/admin/automation/external-actions", { method: "POST", body: JSON.stringify({ authorized: next, confirm: true }) });
+    render();
+  };
+  view.querySelectorAll("[data-enable]").forEach((button) => {
+    button.onclick = async () => {
+      await api("/api/admin/automation/workflows/" + button.dataset.enable, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled: button.dataset.on === "true" }),
+      });
+      render();
+    };
+  });
+  view.querySelectorAll("[data-save]").forEach((button) => {
+    button.onclick = async () => {
+      const key = button.dataset.save;
+      const mode = view.querySelector("[data-mode='" + key + "']").value;
+      const interval = Number(view.querySelector("[data-interval='" + key + "']").value || 0);
+      await api("/api/admin/automation/workflows/" + key, {
+        method: "PATCH",
+        body: JSON.stringify({ mode: mode, interval_minutes: interval }),
+      });
+      render();
+    };
+  });
+  view.querySelectorAll("[data-run]").forEach((button) => {
+    button.onclick = async () => {
+      await api("/api/admin/automation/workflows/" + button.dataset.run + "/run", { method: "POST", body: "{}" });
+      render();
+    };
+  });
+}
+
 async function renderOverview(view) {
   const data = await api("/api/admin/dashboard");
-  view.innerHTML = "<div class='cards'>" + Object.entries(data).map(([k, v]) =>
-    "<div class='card'><span>" + k.replaceAll("_", " ") + "</span><b>" + v + "</b></div>"
-  ).join("") + "</div>";
+  const automation = data.automation || {};
+  const counts = ["users", "submissions", "reviews", "committee_members", "pending_approvals"];
+  view.innerHTML = "<div class='cards'>" + counts.map((k) =>
+    "<div class='card'><span>" + k.replaceAll("_", " ") + "</span><b>" + (data[k] ?? "") + "</b></div>"
+  ).join("") + "</div>" +
+    "<div class='card'><h3>System status</h3><p>Gmail: " + data.gmail + " · Inbox: " + ((data.inbox && data.inbox.status) || "") +
+    " · EDAS: " + data.edas + " · Ollama: " + data.ollama + " · Scheduler: " + (automation.scheduler || "") +
+    " · Draft only: " + automation.draft_only + "</p>" +
+    "<div class='row'><button id='run-monitor'>Run monitoring now</button><button id='open-automation'>Open automation</button></div></div>" +
+    "<h3>Pending approvals</h3><p>" + data.pending_approvals + "</p>" +
+    "<h3>Completed operations</h3>" + table(["id", "workflow_key", "status", "summary"], data.completed_operations || []) +
+    "<h3>Errors</h3>" + table(["id", "action", "detail"], data.errors || []) +
+    "<h3>Daily report</h3><pre>" + JSON.stringify(data.daily_report || {}, null, 2) + "</pre>";
+  document.getElementById("run-monitor").onclick = async () => {
+    await api("/api/admin/automation/workflows/monitoring_backups/run", { method: "POST", body: "{}" });
+    render();
+  };
+  document.getElementById("open-automation").onclick = () => {
+    state.view = "automation";
+    document.querySelectorAll("aside nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === "automation"));
+    document.getElementById("view-title").textContent = t("automation");
+    render();
+  };
 }
 
 async function renderContent(view) {
@@ -217,7 +344,7 @@ async function renderMcp(view) {
 }
 
 function table(columns, rows) {
-  if (!rows || !rows.length) return "<p class='muted'>No records yet.</p>";
+  if (!rows || !rows.length) return "<p class='muted'>" + t("empty") + "</p>";
   return "<table><thead><tr>" + columns.map((c) => "<th>" + c + "</th>").join("") + "</tr></thead><tbody>" +
     rows.map((row) => "<tr>" + columns.map((c) => "<td>" + String(row[c] ?? "") + "</td>").join("") + "</tr>").join("") +
     "</tbody></table>";

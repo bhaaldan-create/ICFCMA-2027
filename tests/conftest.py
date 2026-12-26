@@ -24,6 +24,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("GMAIL_SMTP_USER", raising=False)
     monkeypatch.delenv("GMAIL_SMTP_PASSWORD", raising=False)
     monkeypatch.delenv("SCOPUS_API_KEY", raising=False)
+    monkeypatch.setenv("ICFCMA_DISABLE_SCHEDULER", "1")
     reset_settings_cache()
     reset_engine()
     reset_login_rate()

@@ -21,4 +21,5 @@ table{width:100%;border-collapse:collapse;background:#fff;border-radius:16px;ove
 th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 .muted{color:var(--mute)}pre{white-space:pre-wrap;background:#fff;padding:12px;border-radius:12px;border:1px solid var(--line)}
+.workflow h3{margin:0 0 8px;color:var(--navy)}.automation .cards{margin-top:12px}
 @media(max-width:900px){#app{grid-template-columns:1fr}aside{flex-direction:column}aside nav{grid-template-columns:repeat(2,minmax(0,1fr))}}

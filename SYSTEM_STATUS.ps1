@@ -30,8 +30,13 @@ if (Test-IcfcmaOriginHealthy) {
     Write-IcfcmaReportLine "MCP" "unconfigured" "not running"
 }
 
-Write-IcfcmaReportLine "Scheduler" "unconfigured" "not implemented"
-Write-IcfcmaReportLine "Background workers" "unconfigured" "not implemented"
+if (Test-IcfcmaOriginHealthy) {
+    Write-IcfcmaReportLine "Scheduler" "operational" "in-process automation scheduler"
+    Write-IcfcmaReportLine "Background workers" "operational" "persistent automation task queue"
+} else {
+    Write-IcfcmaReportLine "Scheduler" "unconfigured" "origin is not running"
+    Write-IcfcmaReportLine "Background workers" "unconfigured" "origin is not running"
+}
 
 if (Test-TunnelApproved) {
     $approval = Get-TunnelApproval

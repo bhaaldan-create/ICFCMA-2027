@@ -29,6 +29,7 @@ ROLE_PERMISSIONS = {
         "mcp",
         "email",
         "approvals",
+        "automation",
     },
     "organizer": {"cms", "committees", "submissions", "email", "integrations"},
     "scientific_chair": {"committees", "submissions", "reviews", "integrity", "publishers"},

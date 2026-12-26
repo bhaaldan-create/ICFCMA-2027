@@ -22,6 +22,7 @@ def https_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("ICFCMA_MCP_RESOURCE_URL", "https://mcp.example.test/mcp")
     monkeypatch.setenv("ICFCMA_ALLOWED_HOSTS", "mcp.example.test")
     monkeypatch.setenv("ICFCMA_PUBLIC_DEPLOYMENT", "true")
+    monkeypatch.setenv("ICFCMA_DISABLE_SCHEDULER", "1")
     reset_settings_cache()
     reset_engine()
     reset_login_rate()
