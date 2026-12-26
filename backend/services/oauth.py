@@ -167,13 +167,13 @@ def _resolve_cimd(db: Session, client_id: str) -> McpClient | None:
 
 
 def redirect_allowed(client: McpClient, redirect_uri: str) -> bool:
+    if not redirect_uri_permitted(redirect_uri):
+        return False
     try:
         allowed = json.loads(client.redirect_uris or "[]")
     except json.JSONDecodeError:
         allowed = []
-    if redirect_uri in allowed and redirect_uri_permitted(redirect_uri):
-        return True
-    return redirect_uri_permitted(redirect_uri) and urlparse(redirect_uri).hostname in CHATGPT_HOSTS
+    return redirect_uri in allowed
 
 
 def create_authorization_code(

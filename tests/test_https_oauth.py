@@ -64,6 +64,29 @@ def test_https_host_header_allows_mcp_challenge(https_client: TestClient):
     assert "Invalid Host header" not in response.text
 
 
+def test_authorize_rejects_unregistered_chatgpt_redirect(https_client: TestClient):
+    registered = https_client.post(
+        "/oauth/register",
+        json={
+            "client_name": "ChatGPT",
+            "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+            "token_endpoint_auth_method": "none",
+        },
+    )
+    assert registered.status_code == 200, registered.text
+    response = https_client.get(
+        "/oauth/authorize",
+        params={
+            "response_type": "code",
+            "client_id": registered.json()["client_id"],
+            "redirect_uri": "https://chatgpt.com/not-registered-callback",
+            "code_challenge": "abc",
+            "code_challenge_method": "S256",
+        },
+    )
+    assert response.status_code == 400
+
+
 def test_register_rejects_untrusted_redirect(https_client: TestClient):
     response = https_client.post(
         "/oauth/register",
