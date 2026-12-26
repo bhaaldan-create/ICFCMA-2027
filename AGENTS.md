@@ -30,6 +30,7 @@ The public design, conference text, preview banner, and `noindex` stay in place 
 ## Runtime
 
 ```powershell
+.\START_ICFCMA.bat
 .\start-windows.ps1
 ```
 

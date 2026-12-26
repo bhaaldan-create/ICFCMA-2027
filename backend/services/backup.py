@@ -5,6 +5,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from backend.config import get_settings
@@ -16,6 +17,8 @@ def create_backup(db: Session, created_by: str) -> BackupRecord:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     filename = f"icfcma-backup-{stamp}.zip"
     target = settings.backup_dir / filename
+    db.commit()
+    db.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
     db.commit()
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         if settings.db_path.exists():

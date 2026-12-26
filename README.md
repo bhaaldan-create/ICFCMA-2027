@@ -11,9 +11,13 @@ The public pages remain a preview (`noindex`) until the university approves publ
 
 ## Local platform
 
+Double-click `START_ICFCMA.bat` for the unified Windows launcher, or start the backend only:
+
 ```powershell
 .\start-windows.ps1
 ```
+
+Stop the unified launcher with `STOP_ICFCMA.bat`. Status, update, and backup helpers are `SYSTEM_STATUS.ps1`, `UPDATE_SYSTEM.ps1`, and `BACKUP_SYSTEM.ps1`.
 
 Then open:
 
