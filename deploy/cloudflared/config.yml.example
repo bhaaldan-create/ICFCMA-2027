@@ -1,0 +1,30 @@
+# Example named Cloudflare Tunnel for ICFCMA 2027 MCP/OAuth only.
+# Copy values into a local untracked config after administrator approval.
+# Do not commit tunnel credentials, cert.pem, or a live config.yml.
+#
+# The tunnel origin is the localhost gateway on 127.0.0.1:8081.
+# That gateway forwards only MCP and OAuth paths to 127.0.0.1:8080.
+# Administrative pages, the portal, database files, Ollama, and docs stay blocked.
+
+tunnel: TUNNEL_ID_HERE
+credentials-file: C:\Users\YOUR_USER\.cloudflared\TUNNEL_ID_HERE.json
+
+ingress:
+  - hostname: mcp.example.edu
+    path: ^/mcp(/.*)?$
+    service: http://127.0.0.1:8081
+  - hostname: mcp.example.edu
+    path: ^/\.well-known/(oauth-authorization-server|openid-configuration|oauth-protected-resource|oauth-protected-resource/mcp)$
+    service: http://127.0.0.1:8081
+  - hostname: mcp.example.edu
+    path: ^/oauth/(authorize|token|register)$
+    service: http://127.0.0.1:8081
+  - hostname: mcp.example.edu
+    path: ^/api/mcp/health$
+    service: http://127.0.0.1:8081
+  - hostname: mcp.example.edu
+    path: ^/static/oauth/oauth\.css$
+    service: http://127.0.0.1:8081
+  - hostname: mcp.example.edu
+    service: http_status:404
+  - service: http_status:404

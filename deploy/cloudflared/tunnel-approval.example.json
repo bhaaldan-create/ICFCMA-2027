@@ -1,0 +1,9 @@
+{
+  "approved": false,
+  "hostname": "mcp.example.edu",
+  "tunnel_name": "icfcma-2027-mcp",
+  "tunnel_id": "TUNNEL_ID_HERE",
+  "approved_by": "",
+  "approved_at": "",
+  "notes": "Set approved to true only after an administrator reviews the named tunnel, hostname, and path allowlist. Do not commit the live approval file."
+}

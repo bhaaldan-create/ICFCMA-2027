@@ -60,7 +60,8 @@ Roles: `admin`, `organizer`, `scientific_chair`, `reviewer`, `author`, `publishe
 2. Sign in to `/admin` as an administrator.
 3. Open **MCP / ChatGPT** and create a client. Copy the access token once.
 4. Point a ChatGPT custom MCP connector at the server only after a human approves a reachable HTTPS URL. Until then, keep MCP on localhost.
-5. Follow `CHATGPT_CONNECTION_GUIDE.md` for the exact endpoint, OAuth requirements, tools, and recorded test results.
+5. Follow `CHATGPT_CONNECTION_GUIDE.md` for the local connector procedure and `CHATGPT_REMOTE_CONNECTION.md` for the named Cloudflare Tunnel procedure.
+6. Do not start public tunnel exposure until `data/tunnel-approval.json` records administrator approval.
 
 Useful MCP tools:
 

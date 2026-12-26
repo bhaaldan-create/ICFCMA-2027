@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from backend.config import get_settings
 from backend.db import get_db
 from backend.models import User
-from backend.security import get_optional_user, hash_token, verify_password
+from backend.security import check_login_rate, get_optional_user, hash_token, verify_password
 from backend.services.oauth import (
     consume_authorization_code,
     create_authorization_code,
@@ -68,7 +68,6 @@ def protected_resource_metadata():
             "approvals:read",
         ],
         "bearer_methods_supported": ["header"],
-        "resource_documentation": f"{_issuer()}/admin",
     }
 
 
@@ -125,6 +124,8 @@ def authorize_submit(
 
     params = {k: v[0] for k, v in parse_qs(query, keep_blank_values=True).items()}
     if not user:
+        client_ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "unknown")
+        check_login_rate(client_ip)
         found = db.query(User).filter_by(email=email.lower()).first()
         if not found or not verify_password(password, found.password_hash) or found.role != "admin":
             raise HTTPException(status_code=401, detail="Administrator login required")
@@ -192,7 +193,7 @@ def issue_token(
 
 def _login_page(query: str) -> str:
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>ICFCMA MCP authorization</title>
-    <link rel="stylesheet" href="/static/admin/admin.css?v=2"></head>
+    <link rel="stylesheet" href="/static/oauth/oauth.css?v=1"></head>
     <body><div class="login-wrap"><form class="panel" method="post" action="/oauth/authorize">
     <h1>Authorize ChatGPT</h1>
     <p>Administrator login is required before ChatGPT can access conference tools.</p>
@@ -205,7 +206,7 @@ def _login_page(query: str) -> str:
 
 def _consent_page(client_name: str, query: str, email: str, scope: str) -> str:
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>ICFCMA MCP consent</title>
-    <link rel="stylesheet" href="/static/admin/admin.css?v=2"></head>
+    <link rel="stylesheet" href="/static/oauth/oauth.css?v=1"></head>
     <body><div class="login-wrap"><form class="panel" method="post" action="/oauth/authorize">
     <h1>Allow {html.escape(client_name)}?</h1>
     <p>Signed in as {html.escape(email)}. Requested scopes: {html.escape(scope)}</p>

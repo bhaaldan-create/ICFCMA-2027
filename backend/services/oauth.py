@@ -84,10 +84,19 @@ def lookup_token(db: Session, token: str) -> McpAccessToken | None:
     )
 
 
+def redirect_uri_permitted(redirect_uri: str) -> bool:
+    parsed = urlparse(redirect_uri)
+    if parsed.scheme == "https" and parsed.hostname in CHATGPT_HOSTS:
+        return True
+    return parsed.scheme in {"http", "https"} and parsed.hostname in {"localhost", "127.0.0.1"}
+
+
 def register_client(db: Session, payload: dict) -> dict:
     redirect_uris = payload.get("redirect_uris") or []
     if not redirect_uris:
         raise ValueError("redirect_uris is required")
+    if any(not redirect_uri_permitted(uri) for uri in redirect_uris):
+        raise ValueError("redirect_uris must use ChatGPT HTTPS hosts or localhost")
     client_id = "icfcma_" + new_secret()[:20]
     method = payload.get("token_endpoint_auth_method") or "none"
     secret = ""
@@ -162,10 +171,9 @@ def redirect_allowed(client: McpClient, redirect_uri: str) -> bool:
         allowed = json.loads(client.redirect_uris or "[]")
     except json.JSONDecodeError:
         allowed = []
-    if redirect_uri in allowed:
+    if redirect_uri in allowed and redirect_uri_permitted(redirect_uri):
         return True
-    parsed = urlparse(redirect_uri)
-    return parsed.scheme == "https" and parsed.hostname in CHATGPT_HOSTS | {"localhost", "127.0.0.1"}
+    return redirect_uri_permitted(redirect_uri) and urlparse(redirect_uri).hostname in CHATGPT_HOSTS
 
 
 def create_authorization_code(

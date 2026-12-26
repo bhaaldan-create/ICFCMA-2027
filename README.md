@@ -34,4 +34,4 @@ Copy `.env.example` to `.env` for local secrets. Do not commit `.env` or `data/`
 
 Development happens on `development`. Do not modify `main` and do not deploy without approval.
 
-See `AGENTS.md` for ChatGPT/MCP coordination and `CHATGPT_CONNECTION_GUIDE.md` for the connector procedure and verified local test results.
+See `AGENTS.md` for ChatGPT/MCP coordination, `CHATGPT_CONNECTION_GUIDE.md` for the local connector procedure, and `CHATGPT_REMOTE_CONNECTION.md` for the gated Cloudflare Tunnel procedure. Public HTTPS exposure stays off until an administrator approves it.

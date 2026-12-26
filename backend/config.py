@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     icfcma_allowed_hosts: str = ""
     icfcma_tls_certfile: str = ""
     icfcma_tls_keyfile: str = ""
+    icfcma_public_deployment: bool = False
+    icfcma_gateway_host: str = "127.0.0.1"
+    icfcma_gateway_port: int = 8081
+    icfcma_origin_url: str = "http://127.0.0.1:8080"
 
     @property
     def data_dir(self) -> Path:

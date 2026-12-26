@@ -11,7 +11,7 @@ The server was verified locally on 26 December 2026.
 | Item | Actual status |
 |---|---|
 | Local MCP endpoint | `http://127.0.0.1:8080/mcp` |
-| Public HTTPS endpoint | Not deployed. Public ChatGPT remote connection is unavailable until a human approves HTTPS hosting. |
+| Public HTTPS endpoint | Not deployed. Named Cloudflare Tunnel configuration is prepared in `CHATGPT_REMOTE_CONNECTION.md`, but public exposure stays off until administrator approval. |
 | Transport | Streamable HTTP, stateless JSON responses |
 | Authentication | OAuth 2.1 bearer tokens |
 | ChatGPT cloud connection | Not completed. ChatGPT requires a reachable HTTPS URL. Localhost cannot be used as a public connector. |
@@ -93,9 +93,10 @@ Write tools create pending approval records. An administrator must approve them 
 
 Do this only after a human approves public HTTPS hosting.
 
-1. Deploy with one of the example configs, without changing `main` unless separately approved:
+1. Use the approved HTTPS method only. For the named Cloudflare Tunnel, follow `CHATGPT_REMOTE_CONNECTION.md`. Reverse-proxy examples remain available:
    - `deploy/Caddyfile.example`
    - `deploy/nginx-https.conf.example`
+   - `deploy/cloudflared/config.yml.example`
 2. Confirm `https://<approved-host>/api/mcp/health` returns `"ok": true`.
 3. Confirm `https://<approved-host>/.well-known/oauth-authorization-server` advertises `S256`.
 4. In ChatGPT, add a custom MCP connector:

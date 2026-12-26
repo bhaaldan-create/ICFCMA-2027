@@ -23,3 +23,8 @@ certs/
 *.pem
 *.key
 !requirements.txt
+.cloudflared/
+deploy/cloudflared/config.yml
+deploy/cloudflared/*.json
+!deploy/cloudflared/tunnel-approval.example.json
+cloudflared.exe

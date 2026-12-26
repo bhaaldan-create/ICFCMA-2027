@@ -26,5 +26,6 @@ def mcp_health(db: Session = Depends(get_db)):
         "pending_approvals": db.query(ApprovalRequest).filter_by(status="pending").count(),
         "gmail_configured": gmail_configured(),
         "https_required_for_chatgpt_remote": True,
-        "public_deployment": False,
+        "public_deployment": bool(settings.icfcma_public_deployment),
+        "public_mcp_endpoint": settings.icfcma_mcp_resource_url if settings.icfcma_public_deployment else None,
     }
