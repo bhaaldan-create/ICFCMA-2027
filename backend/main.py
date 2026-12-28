@@ -17,9 +17,10 @@ from backend.db import Base, get_engine, get_session_factory
 from backend.mcp_app import build_mcp
 from backend.migrate import ensure_schema
 from backend.models import *  # noqa: F401,F403
-from backend.routers import admin, approvals, auth, automation, health, integrations, oauth, public, submissions
+from backend.routers import admin, approvals, auth, automation, gmail_oauth, health, inbox, integrations, oauth, ops, public, submissions, test_mode
 from backend.seed import seed_if_needed
 from backend.services.automation import ensure_defaults, scheduler_loop
+from backend.services.gmail_monitor import acquire_monitor_lock, release_monitor_lock
 
 STATIC = Path(__file__).resolve().parent / "static"
 
@@ -74,13 +75,17 @@ def create_app() -> FastAPI:
             db.close()
         stop = asyncio.Event()
         scheduler_task = None
+        monitor_locked = False
         if os.environ.get("ICFCMA_DISABLE_SCHEDULER") != "1":
+            monitor_locked = acquire_monitor_lock()
             scheduler_task = asyncio.create_task(scheduler_loop(stop))
         async with mcp.session_manager.run():
             yield
         stop.set()
         if scheduler_task:
             await scheduler_task
+        if monitor_locked:
+            release_monitor_lock()
 
     app = FastAPI(title="ICFCMA 2027", lifespan=lifespan, docs_url="/api/docs", redoc_url=None)
     app.include_router(auth.router)
@@ -88,8 +93,12 @@ def create_app() -> FastAPI:
     app.include_router(admin.router)
     app.include_router(submissions.router)
     app.include_router(integrations.router)
+    app.include_router(gmail_oauth.router)
     app.include_router(approvals.router)
     app.include_router(automation.router)
+    app.include_router(ops.router)
+    app.include_router(inbox.router)
+    app.include_router(test_mode.router)
     app.include_router(health.router)
     app.include_router(oauth.router)
 
@@ -101,7 +110,7 @@ def create_app() -> FastAPI:
         path = ROOT / name
         if not path.exists():
             raise HTTPException(status_code=404, detail="Not found")
-        return FileResponse(path)
+        return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
     @app.get("/", response_class=HTMLResponse)
     def home():
@@ -129,7 +138,7 @@ def create_app() -> FastAPI:
 
     @app.get("/enhance.js")
     def enhance():
-        return FileResponse(STATIC / "public" / "enhance.js")
+        return FileResponse(STATIC / "public" / "enhance.js", headers={"Cache-Control": "no-cache"})
 
     @app.get("/admin")
     @app.get("/admin/")

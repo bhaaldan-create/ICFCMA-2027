@@ -98,3 +98,13 @@ def test_abstract_length_enforced(admin_session: TestClient):
         json={"title": "Too short", "abstract": "short abstract", "authors": []},
     )
     assert response.status_code == 400
+    missing = admin_session.post(
+        "/api/submissions",
+        json={"title": "Missing abstract", "authors": []},
+    )
+    assert missing.status_code == 400
+    empty = admin_session.post(
+        "/api/submissions",
+        json={"title": "Empty abstract", "abstract": "   ", "authors": []},
+    )
+    assert empty.status_code == 400

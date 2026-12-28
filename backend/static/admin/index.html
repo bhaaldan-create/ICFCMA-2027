@@ -1,55 +1,73 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ICFCMA 2027 · Administration</title>
+  <title data-i18n-title="appTitle">ICFCMA 2027 · الإدارة</title>
   <link rel="icon" href="/logo.png">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="/static/admin/admin.css?v=4">
+  <link rel="stylesheet" href="/static/fonts/cairo.css">
+  <link rel="stylesheet" href="/static/admin/admin.css?v=14">
+  <script src="/static/i18n.js?v=23"></script>
 </head>
 <body>
   <div id="login" class="login-wrap">
     <form id="login-form" class="panel">
       <img src="/logo.png" alt="" width="72" height="72">
       <h1>ICFCMA 2027</h1>
-      <p>Administration dashboard</p>
-      <label>Email <input name="email" type="email" required></label>
-      <label>Password <input name="password" type="password" required></label>
-      <button type="submit">Sign in</button>
+      <p data-i18n="dashboard">لوحة الإدارة</p>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn" data-lang-set="ar">العربية</button>
+        <button type="button" class="lang-btn" data-lang-set="en">English</button>
+      </div>
+      <label><span data-i18n="email">البريد الإلكتروني</span> <input name="email" type="email" required dir="ltr"></label>
+      <label><span data-i18n="password">كلمة المرور</span> <input name="password" type="password" required dir="ltr"></label>
+      <button type="submit" data-i18n="signIn">تسجيل الدخول</button>
       <p id="login-error" class="error" hidden></p>
     </form>
   </div>
   <div id="app" hidden>
     <aside>
-      <div class="brand"><img src="/logo.png" alt=""><strong>ICFCMA 2027</strong><small>Administration</small></div>
+      <div class="brand"><img src="/logo.png" alt=""><strong>ICFCMA 2027</strong><small data-i18n="administration">الإدارة</small></div>
       <nav>
-        <button data-view="overview" class="active">Overview</button>
-        <button data-view="automation">Automation</button>
-        <button data-view="content">Content AR/EN</button>
-        <button data-view="committees">Committees</button>
-        <button data-view="submissions">Submissions</button>
-        <button data-view="reviews">Peer review</button>
-        <button data-view="publishers">Publishers</button>
-        <button data-view="integrations">Integrations</button>
-        <button data-view="users">Users</button>
-        <button data-view="backups">Backups</button>
-        <button data-view="approvals">Approvals</button>
-        <button data-view="mcp">MCP / ChatGPT</button>
+        <button data-view="overview" class="active" data-i18n="overview">نظرة عامة</button>
+        <button data-view="automation" data-i18n="automation">مركز التحكم بالأتمتة</button>
+        <button data-view="operations" data-i18n="operations">التشغيل اليومي</button>
+        <button data-view="inbox" data-i18n="conferenceInbox">صندوق وارد المؤتمر</button>
+        <button data-view="templates" data-i18n="templates">نماذج المراسلات الرسمية</button>
+        <button data-view="content" data-i18n="content">محتوى الموقع</button>
+        <button data-view="committees" data-i18n="committees">اللجان</button>
+        <button data-view="submissions" data-i18n="submissions">البحوث المقدَّمة</button>
+        <button data-view="reviews" data-i18n="reviews">التحكيم العلمي</button>
+        <button data-view="publishers" data-i18n="publishers">الناشرون</button>
+        <button data-view="integrations" data-i18n="integrations">التكامل والخدمات</button>
+        <button data-view="users" data-i18n="users">المستخدمون والصلاحيات</button>
+        <button data-view="backups" data-i18n="backups">النسخ الاحتياطي</button>
+        <button data-view="approvals" data-i18n="approvals">الموافقات</button>
+        <button data-view="mcp" data-i18n="mcp">ChatGPT وMCP</button>
+        <button data-view="testmode" data-i18n="testMode">وضع الاختبار</button>
       </nav>
-      <button id="logout" class="ghost">Sign out</button>
+      <button id="logout" class="ghost" data-i18n="signOut">تسجيل الخروج</button>
     </aside>
     <main>
+      <div id="test-mode-banner" class="test-mode-banner" hidden>وضع الاختبار</div>
       <header>
         <div>
-          <h2 id="view-title">Overview</h2>
+          <h2 id="view-title" data-i18n="overview">نظرة عامة</h2>
           <p id="who"></p>
         </div>
-        <a href="/" target="_blank">Public site</a>
+        <div class="header-actions">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" data-lang-set="ar">العربية</button>
+            <button type="button" class="lang-btn" data-lang-set="en">English</button>
+          </div>
+          <button type="button" id="notify-bell" class="notify-bell" aria-label="التنبيهات">التنبيهات <span id="notify-count">0</span></button>
+          <a href="/" target="_blank" data-i18n="publicSite">الموقع العام</a>
+        </div>
       </header>
+      <section id="notify-panel" class="card notify-panel" hidden></section>
       <section id="view"></section>
     </main>
   </div>
-  <script src="/static/admin/admin.js?v=4"></script>
+  <script src="/static/admin/admin.js?v=27"></script>
 </body>
 </html>

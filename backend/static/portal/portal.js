@@ -1,3 +1,4 @@
+const I = window.ICFCMA;
 const state = { csrf: "", user: null };
 
 function csrf() {
@@ -11,14 +12,31 @@ async function api(path, options = {}) {
   if (options.method && options.method !== "GET") headers["X-CSRF-Token"] = csrf();
   const response = await fetch(path, Object.assign({ credentials: "same-origin" }, options, { headers }));
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || response.statusText);
+  if (!response.ok) throw new Error(I.labelError(data.detail || response.statusText));
   return data;
+}
+
+function columnKey(column) {
+  return ({ submission_id: "submissionId" }[column]) || column;
+}
+
+function cell(column, value) {
+  if (value === null || value === undefined || value === "") return "";
+  if (I.LTR_COLUMNS.has(column) || column === "code") return I.ltr(value);
+  return I.escapeHtml(I.labelValue(value));
+}
+
+function table(columns, rows) {
+  if (!rows || !rows.length) return "<p>" + I.escapeHtml(I.t("noneYet")) + "</p>";
+  return "<div class='table-wrap'><table><thead><tr>" + columns.map((c) => "<th>" + I.escapeHtml(I.t(columnKey(c))) + "</th>").join("") + "</tr></thead><tbody>" +
+    rows.map((row) => "<tr>" + columns.map((c) => "<td>" + cell(c, row[c]) + "</td>").join("") + "</tr>").join("") +
+    "</tbody></table></div>";
 }
 
 function showWork() {
   document.getElementById("auth-card").hidden = true;
   document.getElementById("work").hidden = false;
-  document.getElementById("who").textContent = state.user.email + " · " + state.user.role;
+  document.getElementById("who").innerHTML = I.ltr(state.user.email) + " · " + I.escapeHtml(I.labelValue(state.user.role));
   refresh();
 }
 
@@ -29,15 +47,8 @@ async function refresh() {
     const reviews = await api("/api/reviews/mine");
     document.getElementById("reviews").innerHTML = table(["id", "submission_id", "status", "recommendation"], reviews.reviews);
   } catch {
-    document.getElementById("reviews").textContent = "No reviewer assignments.";
+    document.getElementById("reviews").textContent = I.t("noReviews");
   }
-}
-
-function table(columns, rows) {
-  if (!rows || !rows.length) return "<p>None yet.</p>";
-  return "<table><thead><tr>" + columns.map((c) => "<th>" + c + "</th>").join("") + "</tr></thead><tbody>" +
-    rows.map((row) => "<tr>" + columns.map((c) => "<td>" + String(row[c] ?? "") + "</td>").join("") + "</tr>").join("") +
-    "</tbody></table>";
 }
 
 document.getElementById("login-form").onsubmit = async (event) => {
@@ -90,4 +101,12 @@ document.getElementById("submit-form").onsubmit = async (event) => {
   refresh();
 };
 
+document.addEventListener("icfcma:langchange", () => {
+  I.applyDocument();
+  I.bindToggles();
+  if (state.user) showWork();
+});
+
+I.applyDocument();
+I.bindToggles();
 api("/api/auth/me").then((data) => { state.user = data.user; showWork(); }).catch(() => {});

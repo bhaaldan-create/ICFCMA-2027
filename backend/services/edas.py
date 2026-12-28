@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from backend.config import get_settings
-from backend.models import EdasImport, IntegrationState, Submission, User
+from backend.models import CommitteeMember, EdasImport, IntegrationState, Submission, User
 from backend.security import hash_password, new_secret
 
 
@@ -80,6 +80,78 @@ def import_edas_csv(db: Session, filename: str, content: str, actor: User) -> di
         "skipped": skipped,
         "source": "edas_spreadsheet_export",
         "note": "Imported from an EDAS spreadsheet export. No live EDAS API call was made.",
+    }
+
+
+EDAS_MEMBER_COLUMNS = ["email", "role", "title", "givenname", "surname", "affiliation", "type", "country", "track"]
+ELIGIBLE_CONSENT = {"granted_written", "granted_organizer"}
+COUNTRY_ISO = {
+    "iraq": "IQ",
+    "العراق": "IQ",
+    "germany": "DE",
+    "ألمانيا": "DE",
+    "united states": "US",
+    "usa": "US",
+    "الولايات المتحدة": "US",
+    "pakistan": "PK",
+    "jordan": "JO",
+    "الأردن": "JO",
+    "australia": "AU",
+}
+
+
+def _eligible_members(db: Session, member_id: int | None = None) -> list[CommitteeMember]:
+    query = db.query(CommitteeMember).filter_by(committee_type="scientific", acceptance_status="confirmed_acceptance")
+    if member_id is not None:
+        query = query.filter_by(id=member_id)
+    rows = []
+    for row in query.order_by(CommitteeMember.sort_order, CommitteeMember.id).all():
+        if row.publication_consent in ELIGIBLE_CONSENT and row.email:
+            rows.append(row)
+    return rows
+
+
+def export_edas_members(db: Session, member_id: int | None = None) -> dict:
+    settings = get_settings()
+    members = _eligible_members(db, member_id)
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=EDAS_MEMBER_COLUMNS)
+    writer.writeheader()
+    missing = []
+    duplicates = []
+    seen_email = {}
+    for row in members:
+        country_key = (row.country_en or row.country_ar or "").strip()
+        record = {
+            "email": row.email,
+            "role": "member",
+            "title": row.academic_rank,
+            "givenname": row.given_name,
+            "surname": row.surname,
+            "affiliation": row.affiliation_en,
+            "type": "academia",
+            "country": COUNTRY_ISO.get(country_key.lower(), COUNTRY_ISO.get(country_key, "")),
+            "track": settings.edas_track_id,
+        }
+        empty = [key for key, value in record.items() if key != "type" and not str(value or "").strip()]
+        if empty:
+            missing.append({"id": row.id, "name_en": row.name_en, "missing": empty})
+        if row.email in seen_email:
+            duplicates.append({"email": row.email, "ids": [seen_email[row.email], row.id]})
+        else:
+            seen_email[row.email] = row.id
+        writer.writerow(record)
+    return {
+        "filename": "icfcma-edas-members.csv",
+        "csv": output.getvalue(),
+        "conference_id": settings.edas_conference_id,
+        "track_id": settings.edas_track_id,
+        "count": len(members),
+        "member_id": member_id,
+        "columns": EDAS_MEMBER_COLUMNS,
+        "missing_fields": missing,
+        "duplicates": duplicates,
+        "note": "Local EDAS spreadsheet only. Nothing was uploaded to live EDAS.",
     }
 
 

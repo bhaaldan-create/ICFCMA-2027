@@ -59,6 +59,28 @@ class CommitteeMember(Base):
     role_note_ar: Mapped[str] = mapped_column(String(255), default="")
     published: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    email: Mapped[str] = mapped_column(String(255), default="")
+    academic_rank: Mapped[str] = mapped_column(String(255), default="")
+    given_name: Mapped[str] = mapped_column(String(120), default="")
+    surname: Mapped[str] = mapped_column(String(120), default="")
+    scopus_id: Mapped[str] = mapped_column(String(64), default="")
+    acceptance_status: Mapped[str] = mapped_column(String(40), default="pending_response")
+    acceptance_evidence: Mapped[str] = mapped_column(Text, default="")
+    publication_consent: Mapped[str] = mapped_column(String(40), default="unknown")
+    reviewer_capacity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    edas_status: Mapped[str] = mapped_column(String(40), default="unknown")
+    thank_you_status: Mapped[str] = mapped_column(String(40), default="unknown")
+    source_notes: Mapped[str] = mapped_column(Text, default="")
+    participation_role: Mapped[str] = mapped_column(String(40), default="scientific")
+    invitation_date: Mapped[str] = mapped_column(String(40), default="")
+    college: Mapped[str] = mapped_column(String(255), default="")
+    department: Mapped[str] = mapped_column(String(255), default="")
+    scopus_documents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    h_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    citations: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    openalex_works: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    metrics_source: Mapped[str] = mapped_column(String(255), default="")
+    metrics_checked_on: Mapped[str] = mapped_column(String(40), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
@@ -154,6 +176,15 @@ class Publisher(Base):
     status: Mapped[str] = mapped_column(String(40), default="prospect")
     notes: Mapped[str] = mapped_column(Text, default="")
     written_confirmation: Mapped[bool] = mapped_column(Boolean, default=False)
+    series_or_journal: Mapped[str] = mapped_column(String(255), default="")
+    contact_person: Mapped[str] = mapped_column(String(255), default="")
+    submission_date: Mapped[str] = mapped_column(String(40), default="")
+    response_date: Mapped[str] = mapped_column(String(40), default="")
+    requirements: Mapped[str] = mapped_column(Text, default="")
+    estimated_costs: Mapped[str] = mapped_column(Text, default="")
+    indexing_evidence: Mapped[str] = mapped_column(Text, default="")
+    contract_status: Mapped[str] = mapped_column(String(40), default="none")
+    next_action: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -190,6 +221,8 @@ class EmailOutbox(Base):
     error: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    gmail_message_id: Mapped[str] = mapped_column(String(64), default="")
+    thread_id: Mapped[str] = mapped_column(String(64), default="")
 
 
 class AuditLog(Base):
@@ -269,7 +302,7 @@ class Correspondence(Base):
     subject: Mapped[str] = mapped_column(String(255))
     body: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(40), default="queued")
-    email_outbox_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    email_outbox_id: Mapped[int | None] = mapped_column(ForeignKey("email_outbox.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -345,4 +378,66 @@ class AutomationRun(Base):
     status: Mapped[str] = mapped_column(String(20), default="ok")
     summary: Mapped[str] = mapped_column(Text, default="")
     result_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GmailSyncState(Base):
+    __tablename__ = "gmail_sync_state"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    history_id: Mapped[str] = mapped_column(String(64), default="")
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    last_error_ar: Mapped[str] = mapped_column(Text, default="")
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_new_count: Mapped[int] = mapped_column(Integer, default=0)
+    monitoring_status: Mapped[str] = mapped_column(String(40), default="idle")
+    backoff_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    backfill_version: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class InboundMessage(Base):
+    __tablename__ = "inbound_messages"
+    __table_args__ = (UniqueConstraint("gmail_message_id", name="uq_inbound_gmail_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    gmail_message_id: Mapped[str] = mapped_column(String(64), index=True)
+    thread_id: Mapped[str] = mapped_column(String(64), default="")
+    from_raw: Mapped[str] = mapped_column(String(500), default="")
+    from_email: Mapped[str] = mapped_column(String(255), default="", index=True)
+    from_name: Mapped[str] = mapped_column(String(255), default="")
+    subject: Mapped[str] = mapped_column(String(500), default="")
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    snippet: Mapped[str] = mapped_column(Text, default="")
+    body_text: Mapped[str] = mapped_column(Text, default="")
+    classification: Mapped[str] = mapped_column(String(64), default="human_review", index=True)
+    classification_ar: Mapped[str] = mapped_column(String(120), default="")
+    summary_ar: Mapped[str] = mapped_column(Text, default="")
+    proposed_action_ar: Mapped[str] = mapped_column(Text, default="")
+    processing_status: Mapped[str] = mapped_column(String(40), default="pending_review", index=True)
+    excel_status: Mapped[str] = mapped_column(String(40), default="not_checked")
+    thank_you_status: Mapped[str] = mapped_column(String(40), default="unknown")
+    member_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    university: Mapped[str] = mapped_column(String(255), default="")
+    proposed_updates_json: Mapped[str] = mapped_column(Text, default="{}")
+    reply_preview: Mapped[str] = mapped_column(Text, default="")
+    reply_status: Mapped[str] = mapped_column(String(40), default="not_prepared")
+    approval_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AppNotification(Base):
+    __tablename__ = "app_notifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    inbound_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    kind: Mapped[str] = mapped_column(String(40), default="inbound_mail")
+    title_ar: Mapped[str] = mapped_column(String(255), default="")
+    body_ar: Mapped[str] = mapped_column(Text, default="")
+    lock_screen_ar: Mapped[str] = mapped_column(String(255), default="وصلت رسالة مؤتمر جديدة.")
+    unread: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
+    windows_sent: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

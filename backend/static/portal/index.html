@@ -1,67 +1,72 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ICFCMA 2027 · Portal</title>
+  <title data-i18n-title="portalTitle">ICFCMA 2027 · البوابة</title>
   <link rel="icon" href="/logo.png">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="/static/portal/portal.css">
+  <link rel="stylesheet" href="/static/fonts/cairo.css">
+  <link rel="stylesheet" href="/static/portal/portal.css?v=3">
+  <script src="/static/i18n.js?v=12"></script>
 </head>
 <body>
   <header>
     <a href="/"><img src="/logo.png" alt="" width="56" height="56"> ICFCMA 2027</a>
     <nav>
-      <a href="/">English site</a>
-      <a href="/ar.html">الموقع العربي</a>
-      <a href="/admin">Administration</a>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn" data-lang-set="ar">العربية</button>
+        <button type="button" class="lang-btn" data-lang-set="en">English</button>
+      </div>
+      <a href="/" data-i18n="englishSite">الموقع الإنجليزي</a>
+      <a href="/ar.html" data-i18n="arabicSite">الموقع العربي</a>
+      <a href="/admin" data-i18n="administration">الإدارة</a>
     </nav>
   </header>
   <main>
     <section class="card" id="auth-card">
-      <h1>Author and reviewer portal</h1>
-      <p>Create an author account or sign in to submit a manuscript and complete assigned reviews.</p>
+      <h1 data-i18n="portalHeading">بوابة الباحثين والمحكّمين</h1>
+      <p data-i18n="portalLead">أنشئ حساب باحث أو سجّل الدخول لتقديم بحث وإكمال التحكيم المسند إليك.</p>
       <form id="login-form">
-        <input name="email" type="email" placeholder="Email" required>
-        <input name="password" type="password" placeholder="Password" required>
-        <button>Sign in</button>
+        <input name="email" type="email" data-i18n-placeholder="email" placeholder="البريد الإلكتروني" required dir="ltr">
+        <input name="password" type="password" data-i18n-placeholder="password" placeholder="كلمة المرور" required dir="ltr">
+        <button data-i18n="signIn">تسجيل الدخول</button>
       </form>
       <form id="register-form">
-        <input name="full_name" placeholder="Full name" required>
-        <input name="email" type="email" placeholder="Email" required>
-        <input name="password" type="password" placeholder="Password (10+ characters)" required>
-        <button>Register as author</button>
+        <input name="full_name" data-i18n-placeholder="fullName" placeholder="الاسم الكامل" required>
+        <input name="email" type="email" data-i18n-placeholder="email" placeholder="البريد الإلكتروني" required dir="ltr">
+        <input name="password" type="password" data-i18n-placeholder="passwordHint" placeholder="كلمة المرور (10 أحرف على الأقل)" required dir="ltr">
+        <button data-i18n="registerAuthor">التسجيل باحثاً</button>
       </form>
       <p id="auth-error" class="error" hidden></p>
     </section>
     <section class="card" id="work" hidden>
-      <div class="row"><strong id="who"></strong><button id="logout" type="button">Sign out</button></div>
-      <h2>New submission</h2>
+      <div class="row"><strong id="who"></strong><button id="logout" type="button" data-i18n="signOut">تسجيل الخروج</button></div>
+      <h2 data-i18n="newSubmission">بحث جديد</h2>
       <form id="submit-form">
-        <input name="title" placeholder="Title" required>
-        <textarea name="abstract" placeholder="Abstract (200-300 words)" required></textarea>
-        <input name="keywords" placeholder="Keywords">
+        <input name="title" data-i18n-placeholder="title" placeholder="العنوان" required>
+        <textarea name="abstract" data-i18n-placeholder="abstractHint" placeholder="الملخص (200–300 كلمة)" required></textarea>
+        <input name="keywords" data-i18n-placeholder="keywords" placeholder="الكلمات المفتاحية">
         <select name="track">
-          <option value="management">Management Sciences</option>
-          <option value="economics">Economics and Finance</option>
-          <option value="accounting">Accounting Sciences</option>
-          <option value="interdisciplinary">Interdisciplinary Research</option>
-          <option value="technical">Technical Research</option>
+          <option value="management" data-i18n="management">العلوم الإدارية</option>
+          <option value="economics" data-i18n="economics">الاقتصاد والمالية</option>
+          <option value="accounting" data-i18n="accounting">العلوم المحاسبية</option>
+          <option value="interdisciplinary" data-i18n="interdisciplinary">البحوث البينية</option>
+          <option value="technical" data-i18n="technical">البحوث التقنية</option>
         </select>
-        <input name="author_name" placeholder="Corresponding author name" required>
-        <input name="author_orcid" placeholder="ORCID (optional)">
-        <textarea name="funding" placeholder="Funding disclosure"></textarea>
-        <textarea name="conflicts" placeholder="Conflicts of interest"></textarea>
-        <textarea name="ai_disclosure" placeholder="Generative AI disclosure"></textarea>
+        <input name="author_name" data-i18n-placeholder="correspondingAuthor" placeholder="اسم الباحث المراسل" required>
+        <input name="author_orcid" data-i18n-placeholder="orcidOptional" placeholder="ORCID (اختياري)" dir="ltr">
+        <textarea name="funding" data-i18n-placeholder="funding" placeholder="الإفصاح عن التمويل"></textarea>
+        <textarea name="conflicts" data-i18n-placeholder="conflicts" placeholder="تضارب المصالح"></textarea>
+        <textarea name="ai_disclosure" data-i18n-placeholder="aiDisclosure" placeholder="الإفصاح عن استخدام الذكاء الاصطناعي التوليدي"></textarea>
         <input name="manuscript" type="file" accept=".pdf,.docx,.txt" required>
-        <button>Submit manuscript</button>
+        <button data-i18n="submitManuscript">تقديم البحث</button>
       </form>
-      <h2>My submissions</h2>
+      <h2 data-i18n="mySubmissions">بحوثي</h2>
       <div id="subs"></div>
-      <h2>Assigned reviews</h2>
+      <h2 data-i18n="assignedReviews">التحكيم المسند</h2>
       <div id="reviews"></div>
     </section>
   </main>
-  <script src="/static/portal/portal.js"></script>
+  <script src="/static/portal/portal.js?v=2"></script>
 </body>
 </html>

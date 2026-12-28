@@ -81,13 +81,14 @@ def create_submission(
     db: Session = Depends(get_db),
 ):
     require_csrf(request)
-    words = len((payload.abstract or "").split())
-    if payload.abstract and (words < 200 or words > 300):
+    abstract = (payload.abstract or "").strip()
+    words = len(abstract.split())
+    if not abstract or words < 200 or words > 300:
         raise HTTPException(status_code=400, detail="Abstract must be 200-300 words")
     row = Submission(
         code=_code(),
         title=payload.title,
-        abstract=payload.abstract,
+        abstract=abstract,
         keywords=payload.keywords,
         track=payload.track,
         language=payload.language,

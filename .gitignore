@@ -28,3 +28,5 @@ deploy/cloudflared/config.yml
 deploy/cloudflared/*.json
 !deploy/cloudflared/tunnel-approval.example.json
 cloudflared.exe
+client_secret*.json
+*credentials*.json
