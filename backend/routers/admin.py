@@ -8,6 +8,7 @@ from backend.audit import audit
 from backend.db import get_db
 from backend.models import AuditLog, CommitteeMember, ContentBlock, Publisher, User
 from backend.security import hash_password, require_csrf, require_permission
+from backend.seed import ensure_site_content
 from backend.serialize import committee_dict, content_dict, publisher_dict, user_admin
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -53,6 +54,28 @@ class CommitteeIn(BaseModel):
     role_note_ar: str = ""
     published: bool = True
     sort_order: int = 0
+    email: str = ""
+    academic_rank: str = ""
+    given_name: str = ""
+    surname: str = ""
+    scopus_id: str = ""
+    acceptance_status: str = "pending_response"
+    acceptance_evidence: str = ""
+    publication_consent: str = "unknown"
+    reviewer_capacity: int | None = None
+    edas_status: str = "unknown"
+    thank_you_status: str = "unknown"
+    source_notes: str = ""
+    participation_role: str = "scientific"
+    invitation_date: str = ""
+    college: str = ""
+    department: str = ""
+    scopus_documents: int | None = None
+    h_index: int | None = None
+    citations: int | None = None
+    openalex_works: int | None = None
+    metrics_source: str = ""
+    metrics_checked_on: str = ""
 
 
 class PublisherIn(BaseModel):
@@ -62,11 +85,20 @@ class PublisherIn(BaseModel):
     status: str = "prospect"
     notes: str = ""
     written_confirmation: bool = False
+    series_or_journal: str = ""
+    contact_person: str = ""
+    submission_date: str = ""
+    response_date: str = ""
+    requirements: str = ""
+    estimated_costs: str = ""
+    indexing_evidence: str = ""
+    contract_status: str = "none"
+    next_action: str = ""
 
 
 @router.get("/dashboard")
 def dashboard(user: User = Depends(require_permission("admin")), db: Session = Depends(get_db)):
-    from backend.models import IntegrityReport, Review, Submission
+    from backend.models import EmailOutbox, IntegrityReport, Review, Submission
 
     from datetime import datetime, timezone
 
@@ -107,6 +139,29 @@ def dashboard(user: User = Depends(require_permission("admin")), db: Session = D
             "draft_only": automation.get("draft_only"),
             "external_actions_authorized": automation.get("external_actions_authorized"),
         },
+        "committee_status": {
+            "total": db.query(CommitteeMember).count(),
+            "confirmed_acceptance": db.query(CommitteeMember).filter_by(acceptance_status="confirmed_acceptance").count(),
+            "pending_response": db.query(CommitteeMember).filter_by(acceptance_status="pending_response").count(),
+            "published": db.query(CommitteeMember).filter_by(published=True).count(),
+            "publication_consent_pending": db.query(CommitteeMember).filter_by(publication_consent="pending").count(),
+        },
+        "publisher_status": {
+            "total": db.query(Publisher).count(),
+            "confirmed": db.query(Publisher).filter_by(written_confirmation=True).count(),
+            "unconfirmed": db.query(Publisher).filter_by(written_confirmation=False).count(),
+        },
+        "manuscript_status": {
+            "total": db.query(Submission).count(),
+            "reviews": db.query(Review).count(),
+        },
+        "pending_correspondence": db.query(EmailOutbox).filter(EmailOutbox.status.in_(["queued", "queued_unconfigured"])).count(),
+        "upcoming_deadlines": [
+            {"item": "Full paper submissions", "value": "May–July 2027", "status": "provisional"},
+            {"item": "Peer review and decisions", "value": "August–September 2027", "status": "provisional"},
+            {"item": "Final manuscripts", "value": "October 2027; EDAS currently displays 15 October 2027", "status": "needs_administrator_confirmation"},
+            {"item": "Conference dates", "value": "Website: mid-November 2027 tentative; EDAS currently displays 15–17 November 2027", "status": "needs_administrator_confirmation"},
+        ],
     }
 
 
@@ -173,6 +228,7 @@ def patch_user(
 
 @router.get("/content")
 def list_content(user: User = Depends(require_permission("cms")), db: Session = Depends(get_db)):
+    ensure_site_content(db)
     return {"blocks": [content_dict(b) for b in db.query(ContentBlock).order_by(ContentBlock.key, ContentBlock.lang)]}
 
 
@@ -208,7 +264,19 @@ def list_committees(
     q = db.query(CommitteeMember)
     if committee_type:
         q = q.filter_by(committee_type=committee_type)
-    return {"members": [committee_dict(m) for m in q.order_by(CommitteeMember.sort_order, CommitteeMember.id)]}
+    rows = q.all()
+    rows.sort(
+        key=lambda m: (
+            0 if m.committee_type == "organizing" else 1,
+            0 if (m.participation_role or "") == "advisory" else 1,
+            -(m.h_index or -1),
+            -(m.citations or -1),
+            -(m.scopus_documents or -1),
+            m.sort_order,
+            m.id,
+        )
+    )
+    return {"members": [committee_dict(m) for m in rows]}
 
 
 @router.post("/committees")

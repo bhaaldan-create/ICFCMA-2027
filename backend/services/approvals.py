@@ -71,33 +71,47 @@ def approve_approval(db: Session, row: ApprovalRequest, actor: str, note: str = 
 
 def _apply(db: Session, kind: str, payload: dict, actor: str) -> dict:
     if kind == "committee_upsert":
+        from backend.services.committee_registry import upsert_committee_record
+
         member_id = payload.get("id")
         row = db.get(CommitteeMember, member_id) if member_id else None
-        if not row:
-            row = CommitteeMember(name_en=payload.get("name_en") or "Unnamed")
-            db.add(row)
-        for field in [
-            "committee_type",
-            "track",
-            "name_en",
-            "name_ar",
-            "affiliation_en",
-            "affiliation_ar",
-            "country_en",
-            "country_ar",
-            "expertise_en",
-            "expertise_ar",
-            "orcid",
-            "role_note_en",
-            "role_note_ar",
-            "published",
-            "sort_order",
-        ]:
-            if field in payload and payload[field] is not None:
-                setattr(row, field, payload[field])
-        db.commit()
-        db.refresh(row)
-        return committee_dict(row)
+        if row:
+            for field in [
+                "committee_type",
+                "track",
+                "name_en",
+                "name_ar",
+                "affiliation_en",
+                "affiliation_ar",
+                "country_en",
+                "country_ar",
+                "expertise_en",
+                "expertise_ar",
+                "orcid",
+                "email",
+                "academic_rank",
+                "acceptance_status",
+                "acceptance_evidence",
+                "publication_consent",
+                "participation_role",
+                "reviewer_capacity",
+                "role_note_en",
+                "role_note_ar",
+                "published",
+                "sort_order",
+            ]:
+                if field in payload and payload[field] not in (None, ""):
+                    setattr(row, field, payload[field])
+            if row.publication_consent == "pending":
+                row.published = False
+            db.commit()
+            db.refresh(row)
+            return committee_dict(row)
+        saved, created, conflicts = upsert_committee_record(db, payload)
+        result = committee_dict(saved)
+        result["created"] = created
+        result["conflicts"] = conflicts
+        return result
     if kind == "committee_delete":
         row = db.get(CommitteeMember, int(payload["id"]))
         if not row:
@@ -117,9 +131,50 @@ def _apply(db: Session, kind: str, payload: dict, actor: str) -> dict:
         db.refresh(row)
         return content_dict(row)
     if kind == "email_send":
-        item = queue_email(db, payload["to_address"], payload["subject"], payload["body"])
-        if payload.get("send_now"):
-            item = send_outbox_item(db, item)
+        from backend.models import EmailOutbox
+
+        existing = (
+            db.query(EmailOutbox)
+            .filter(
+                EmailOutbox.to_address == payload["to_address"],
+                EmailOutbox.subject == payload["subject"],
+                EmailOutbox.status.in_(["sent", "sent_unverified", "duplicate_prevented"]),
+            )
+            .order_by(EmailOutbox.id.desc())
+            .first()
+        )
+        if existing:
+            item = existing
+            item.error = "A matching message was already sent. Delivery was not retried."
+        else:
+            from backend.services.templates import validate_outgoing
+
+            check = validate_outgoing(payload["subject"], payload["body"])
+            if check.get("unresolved"):
+                raise ValueError(check.get("reason_ar") or "Unresolved placeholders")
+            item = queue_email(db, payload["to_address"], payload["subject"], payload["body"])
+            if payload.get("send_now"):
+                item = send_outbox_item(db, item)
+                if item.status in {"sent", "sent_unverified", "duplicate_prevented"}:
+                    from backend.services.excel_sync import sync_thank_you
+
+                    subject = payload.get("subject") or ""
+                    from backend.services.test_mode import TEST_RECIPIENT, is_enabled
+
+                    if is_enabled() and (payload.get("to_address") or "").strip().lower() == TEST_RECIPIENT:
+                        sync = {"ok": True, "skipped": True, "reason": "test_mode_separate_workbook", "email_resent": False}
+                    elif "شكر" in subject or "thank" in subject.lower():
+                        sync = sync_thank_you(
+                            db,
+                            payload["to_address"],
+                            payload.get("orcid") or "",
+                            actor,
+                            mode="automatic_after_send",
+                        )
+                    else:
+                        sync = {"ok": True, "skipped": True, "email_resent": False}
+                else:
+                    sync = {"ok": False, "skipped": True, "email_resent": False}
         correspondence = Correspondence(
             submission_id=payload.get("submission_id"),
             kind=payload.get("kind", "general"),
@@ -132,12 +187,25 @@ def _apply(db: Session, kind: str, payload: dict, actor: str) -> dict:
         db.add(correspondence)
         db.commit()
         db.refresh(correspondence)
-        return {
+        gmail_message_id = getattr(item, "gmail_message_id", None)
+        audit(
+            db,
+            actor,
+            "gmail_send",
+            f"approval_email:{item.id}:{item.status}:{gmail_message_id or item.error or 'no-sent-id'}",
+        )
+        result = {
             "correspondence_id": correspondence.id,
             "email_id": item.id,
             "status": item.status,
             "error": item.error,
+            "gmail_message_id": gmail_message_id,
+            "to_address": item.to_address,
+            "subject": item.subject,
         }
+        if "sync" in locals():
+            result["excel_sync"] = sync
+        return result
     if kind == "acceptance_track":
         submission = db.get(Submission, int(payload["submission_id"]))
         if not submission:
@@ -182,6 +250,10 @@ def _apply(db: Session, kind: str, payload: dict, actor: str) -> dict:
         from backend.services.automation import authorize_external_actions
 
         return authorize_external_actions(db, actor, bool(payload.get("authorized")))
+    if kind == "inbound_update":
+        from backend.services.gmail_monitor import apply_inbound_update
+
+        return apply_inbound_update(db, payload, actor)
     raise ValueError(f"Unknown approval kind: {kind}")
 
 

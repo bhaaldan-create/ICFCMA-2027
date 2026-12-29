@@ -44,8 +44,11 @@ class Settings(BaseSettings):
     gmail_smtp_user: str = ""
     gmail_smtp_password: str = ""
     gmail_from: str = ""
+    gmail_oauth_client_id: str = ""
+    gmail_oauth_client_secret: str = ""
 
-    edas_conference_id: str = ""
+    edas_conference_id: str = "36132"
+    edas_track_id: str = "142135"
     edas_conference_url: str = ""
 
     scopus_api_key: str = ""

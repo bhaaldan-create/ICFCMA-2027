@@ -22,7 +22,7 @@ def get_engine():
         settings = get_settings()
         _engine = create_engine(
             f"sqlite:///{settings.db_path}",
-            connect_args={"check_same_thread": False},
+            connect_args={"check_same_thread": False, "timeout": 30},
             future=True,
         )
 

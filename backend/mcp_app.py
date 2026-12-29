@@ -105,7 +105,17 @@ def build_mcp() -> MCPServer:
         try:
             q = f"%{query}%"
             submissions = db.query(Submission).filter(Submission.title.ilike(q)).limit(10).all()
-            members = db.query(CommitteeMember).filter(CommitteeMember.name_en.ilike(q)).limit(10).all()
+            members = (
+                db.query(CommitteeMember)
+                .filter(
+                    (CommitteeMember.name_en.ilike(q))
+                    | (CommitteeMember.name_ar.ilike(q))
+                    | (CommitteeMember.email.ilike(q))
+                    | (CommitteeMember.orcid.ilike(q))
+                )
+                .limit(10)
+                .all()
+            )
             blocks = db.query(ContentBlock).filter(ContentBlock.title.ilike(q)).limit(10).all()
             results = (
                 [{"id": f"submission:{s.id}", "title": s.title, "type": "submission"} for s in submissions]
@@ -153,17 +163,15 @@ def build_mcp() -> MCPServer:
             db.close()
 
     @mcp.tool()
-    def list_committees(committee_type: str = "scientific") -> dict:
-        """List scientific or organizing committee members."""
+    def list_committees(committee_type: str = "all") -> dict:
+        """List committee members. Use scientific, organizing, or all."""
         db = _db()
         try:
-            rows = (
-                db.query(CommitteeMember)
-                .filter_by(committee_type=committee_type)
-                .order_by(CommitteeMember.sort_order)
-                .all()
-            )
-            return {"members": [committee_dict(r) for r in rows]}
+            query = db.query(CommitteeMember)
+            if committee_type in {"scientific", "organizing"}:
+                query = query.filter_by(committee_type=committee_type)
+            rows = query.order_by(CommitteeMember.committee_type, CommitteeMember.sort_order, CommitteeMember.id).all()
+            return {"count": len(rows), "members": [committee_dict(r) for r in rows]}
         finally:
             db.close()
 
@@ -180,6 +188,13 @@ def build_mcp() -> MCPServer:
         expertise_en: str = "",
         expertise_ar: str = "",
         orcid: str = "",
+        email: str = "",
+        academic_rank: str = "",
+        acceptance_status: str = "",
+        acceptance_evidence: str = "",
+        publication_consent: str = "",
+        participation_role: str = "",
+        reviewer_capacity: int | None = None,
         member_id: int = 0,
         published: bool = True,
     ) -> dict:
@@ -187,6 +202,8 @@ def build_mcp() -> MCPServer:
         _require_scope("committees:write")
         db = _db()
         try:
+            from backend.services.committee_acceptance import detect_duplicate
+
             payload = {
                 "id": member_id or None,
                 "committee_type": committee_type,
@@ -200,11 +217,19 @@ def build_mcp() -> MCPServer:
                 "expertise_en": expertise_en,
                 "expertise_ar": expertise_ar,
                 "orcid": orcid,
+                "email": email,
+                "academic_rank": academic_rank,
+                "acceptance_status": acceptance_status,
+                "acceptance_evidence": acceptance_evidence,
+                "publication_consent": publication_consent,
+                "participation_role": participation_role,
+                "reviewer_capacity": reviewer_capacity,
                 "published": published,
                 "sort_order": 100,
             }
+            duplicate = detect_duplicate(db, payload)
             row = create_approval(db, "committee_upsert", payload, _actor())
-            return {"approval": approval_dict(row), "applied": False}
+            return {"approval": approval_dict(row), "applied": False, "duplicate": duplicate}
         finally:
             db.close()
 
@@ -255,12 +280,30 @@ def build_mcp() -> MCPServer:
             db.close()
 
     @mcp.tool()
-    def list_correspondence() -> dict:
+    def list_correspondence(status: str = "") -> dict:
         """List stored conference correspondence and delivery status."""
         db = _db()
         try:
-            rows = db.query(Correspondence).order_by(Correspondence.id.desc()).limit(100).all()
+            query = db.query(Correspondence)
+            if status:
+                query = query.filter_by(status=status)
+            rows = query.order_by(Correspondence.id.desc()).limit(100).all()
             return {"messages": [correspondence_dict(r) for r in rows]}
+        finally:
+            db.close()
+
+    @mcp.tool()
+    def prepare_thank_you_email(member_email: str) -> dict:
+        """Prepare a thank-you draft for a verified committee member. Does not send email."""
+        _require_scope("email:write")
+        db = _db()
+        try:
+            from backend.services.committee_acceptance import prepare_thank_you
+
+            row = db.query(CommitteeMember).filter(CommitteeMember.email.ilike(member_email)).first()
+            if not row:
+                return {"error": "not_found"}
+            return prepare_thank_you(db, row)
         finally:
             db.close()
 
@@ -335,12 +378,15 @@ def build_mcp() -> MCPServer:
             db.close()
 
     @mcp.tool()
-    def edas_integration_status() -> dict:
+    def edas_integration_status(export_members: bool = False, member_email: str = "") -> dict:
         """Report EDAS infrastructure status. EDAS has no public REST API; this does not claim a live sync."""
         db = _db()
         try:
+            from backend.models import CommitteeMember
+            from backend.services.edas import export_edas_members
+
             imports = db.query(EdasImport).order_by(EdasImport.id.desc()).limit(20).all()
-            return {
+            payload = {
                 "edas": edas_status(db),
                 "imports": [
                     {
@@ -352,6 +398,13 @@ def build_mcp() -> MCPServer:
                     for row in imports
                 ],
             }
+            if export_members:
+                member_id = None
+                if member_email:
+                    row = db.query(CommitteeMember).filter(CommitteeMember.email.ilike(member_email)).first()
+                    member_id = row.id if row else -1
+                payload["member_export"] = export_edas_members(db, member_id)
+            return payload
         finally:
             db.close()
 

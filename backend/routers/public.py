@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from backend.db import get_db
 from backend.models import CommitteeMember, ContentBlock
+from backend.seed import ensure_site_content
 
 router = APIRouter(prefix="/api/public", tags=["public"])
 
@@ -57,5 +58,6 @@ def public_committees(
 @router.get("/content")
 def public_content(lang: str = Query("en"), db: Session = Depends(get_db)):
     lang = "ar" if lang == "ar" else "en"
+    ensure_site_content(db)
     rows = db.query(ContentBlock).filter_by(lang=lang, published=True).all()
     return {"lang": lang, "blocks": {row.key: {"title": row.title, "body": row.body} for row in rows}}

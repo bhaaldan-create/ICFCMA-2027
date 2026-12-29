@@ -71,6 +71,9 @@ def lookup_token(db: Session, token: str) -> McpAccessToken | None:
             expires = expires.replace(tzinfo=timezone.utc)
         if expires < datetime.now(timezone.utc):
             return None
+        client = db.query(McpClient).filter_by(client_id=row.client_id, is_active=True).first()
+        if not client:
+            return None
         return row
     client = db.query(McpClient).filter_by(token_hash=hash_token(token), is_active=True).first()
     if not client:

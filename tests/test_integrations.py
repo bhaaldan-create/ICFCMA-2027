@@ -12,7 +12,9 @@ def test_unconfigured_integrations_are_honest(admin_session: TestClient):
     assert scopus.json()["status"] == "unconfigured"
     assert scopus.json()["ok"] is False
     gmail = admin_session.post("/api/admin/integrations/gmail/probe", json={})
-    assert gmail.json()["status"] == "unconfigured"
+    assert gmail.json()["status"] in {"unconfigured", "credentials_missing"}
+    assert gmail.json()["configured"] is False
+    assert gmail.json().get("email") in {None, ""}
     email = admin_session.post(
         "/api/admin/email",
         json={"to_address": "author@example.com", "subject": "Test", "body": "Hello", "send_now": True},
@@ -21,11 +23,68 @@ def test_unconfigured_integrations_are_honest(admin_session: TestClient):
     assert email.json()["status"] == "queued_unconfigured"
 
 
+def test_edas_member_export_uses_confirmed_columns(admin_session: TestClient):
+    created = admin_session.post(
+        "/api/admin/committees",
+        json={
+            "committee_type": "scientific",
+            "name_en": "Eligible Member",
+            "email": "eligible@example.com",
+            "academic_rank": "Professor",
+            "given_name": "Eligible",
+            "surname": "Member",
+            "affiliation_en": "Example University",
+            "country_en": "Iraq",
+            "acceptance_status": "confirmed_acceptance",
+            "publication_consent": "granted_written",
+            "published": False,
+        },
+    )
+    assert created.status_code == 200, created.text
+    exported = admin_session.get("/api/admin/integrations/edas/members")
+    assert exported.status_code == 200, exported.text
+    body = exported.json()
+    assert body["columns"] == ["email", "role", "title", "givenname", "surname", "affiliation", "type", "country", "track"]
+    assert "eligible@example.com" in body["csv"]
+    assert ",member," in body["csv"]
+    assert ",academia,IQ," in body["csv"]
+    one = admin_session.get(f"/api/admin/integrations/edas/members?member_id={created.json()['id']}")
+    assert one.status_code == 200
+    assert one.json()["count"] == 1
+    assert one.json()["conference_id"] == "36132"
+
+
 def test_edas_csv_export(admin_session: TestClient):
     exported = admin_session.get("/api/admin/integrations/edas/export")
     assert exported.status_code == 200, exported.text
     assert "title" in exported.json()["csv"]
     assert exported.json()["source"] == "local_database"
+
+
+def test_correspondence_rejects_missing_outbox(admin_session: TestClient):
+    from sqlalchemy.exc import IntegrityError
+
+    from backend.db import get_session_factory
+    from backend.models import Correspondence
+
+    db = get_session_factory()()
+    db.add(
+        Correspondence(
+            to_address="author@example.com",
+            subject="Integrity check",
+            body="Must reference a real outbox row.",
+            email_outbox_id=999999,
+        )
+    )
+    raised = False
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raised = True
+    finally:
+        db.close()
+    assert raised is True
 
 
 def test_inbox_is_honest_when_unconfigured(admin_session: TestClient):

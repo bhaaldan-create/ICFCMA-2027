@@ -159,11 +159,20 @@ function New-IcfcmaDesktopShortcut {
     $root = Get-IcfcmaRoot
     $desktop = [Environment]::GetFolderPath("Desktop")
     $shortcutPath = Join-IcfcmaPath $desktop "ICFCMA 2027 - Conference Management.lnk"
-    $target = Join-IcfcmaPath $root "START_ICFCMA.bat"
+    $masterLauncher = Join-IcfcmaPath (Split-Path -Parent $root) "START_CONFERENCE.bat"
+    if ((Split-Path -Leaf $root) -eq "ICFCMA-2027" -and (Test-Path -LiteralPath $masterLauncher)) {
+        $target = $masterLauncher
+        $working = Split-Path -Parent $root
+    } else {
+        $target = Join-IcfcmaPath $root "START_ICFCMA.bat"
+        $working = $root
+    }
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($shortcutPath)
-    $shortcut.TargetPath = $target
-    $shortcut.WorkingDirectory = $root
+    # WScript.Shell rejects some Unicode targets. Launch through cmd.exe instead.
+    $shortcut.TargetPath = Join-Path $env:SystemRoot "System32\cmd.exe"
+    $shortcut.Arguments = '/c "' + $target + '"'
+    $shortcut.WorkingDirectory = $working
     $shortcut.WindowStyle = 1
     $shortcut.Description = "Start the ICFCMA 2027 conference management system"
     $icon = Join-IcfcmaPath $root "logo.png"

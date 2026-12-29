@@ -30,9 +30,11 @@ The public design, conference text, preview banner, and `noindex` stay in place 
 ## Runtime
 
 ```powershell
-.\START_ICFCMA.bat
-.\start-windows.ps1
+.\START_CONFERENCE.bat
+.\ICFCMA-2027\START_ICFCMA.bat
 ```
+
+The master conference workspace is the parent folder `مؤتمر`. Private conference documents stay outside this Git repository.
 
 Local URLs:
 
@@ -84,7 +86,7 @@ ChatGPT must treat tool results as the source of truth. If a tool returns `uncon
 
 | Service | Reality |
 |---|---|
-| Gmail | SMTP send/probe only when credentials exist. Otherwise messages stay `queued_unconfigured`. |
+| Gmail | OAuth 2.0 with `gmail.readonly` and `gmail.send` when a Google client and token exist in `data/`. Legacy SMTP remains a fallback. Otherwise messages stay `queued_unconfigured`. Never report a Gmail SENT id unless Gmail returned it. |
 | EDAS | No public REST API. Store conference IDs and import chair CSV exports. |
 | Scopus | Requires `SCOPUS_API_KEY`. Without it, return `unconfigured`. |
 | ORCID | Public `pub.orcid.org` lookup. Return the live payload or the live error. |

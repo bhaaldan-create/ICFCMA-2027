@@ -23,6 +23,8 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("ICFCMA_MCP_RESOURCE_URL", "http://127.0.0.1:8080/mcp")
     monkeypatch.delenv("GMAIL_SMTP_USER", raising=False)
     monkeypatch.delenv("GMAIL_SMTP_PASSWORD", raising=False)
+    monkeypatch.delenv("GMAIL_OAUTH_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GMAIL_OAUTH_CLIENT_SECRET", raising=False)
     monkeypatch.delenv("SCOPUS_API_KEY", raising=False)
     monkeypatch.setenv("ICFCMA_DISABLE_SCHEDULER", "1")
     reset_settings_cache()

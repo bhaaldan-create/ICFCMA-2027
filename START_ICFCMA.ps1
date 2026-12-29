@@ -125,7 +125,7 @@ if ($LASTEXITCODE -ne 0) {
     foreach ($name in @("gmail", "edas", "orcid", "scopus", "crossref", "ollama")) {
         $item = $integrations.$name
         $status = [string]$item.status
-        if ($status -in @("ok", "configured", "public_api")) {
+        if ($status -in @("ok", "configured", "public_api", "connected")) {
             Add-Report $name "operational" $status
         } elseif ($status -in @("unconfigured", "unavailable")) {
             Add-Report $name "unconfigured" $status

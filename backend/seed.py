@@ -151,11 +151,50 @@ ORGANIZING_SEED = [
 CONTENT_SEED = [
     ("hero_title", "en", "Conference title", "From Application to Impact: Managerial and Financial Innovation in the Age of Artificial Intelligence and the Digital Economy"),
     ("hero_title", "ar", "عنوان المؤتمر", "من التطبيق إلى الأثر: الابتكار الإداري والمالي في عصر الذكاء الاصطناعي والاقتصاد الرقمي"),
+    ("hero_lead", "en", "Hero introduction", "Original research on how institutions can anticipate economic uncertainty, digital transformation, and changes in governance and reporting."),
+    ("hero_lead", "ar", "مقدمة الواجهة", "بحوث أصيلة عن قدرة المؤسسات على استباق عدم اليقين الاقتصادي والتحول الرقمي والتغيرات في الحوكمة والإفصاح."),
+    ("conference_dates", "en", "Conference dates", "Mid-November 2027 (tentative)"),
+    ("conference_dates", "ar", "موعد المؤتمر", "منتصف تشرين الثاني 2027 (مبدئياً)"),
+    ("conference_venue", "en", "Conference venue", "University of Al-Maarif, Ramadi, Iraq"),
+    ("conference_venue", "ar", "مكان المؤتمر", "جامعة المعارف، الرمادي، العراق"),
+    ("about_heading", "en", "About heading", "About the conference"),
+    ("about_heading", "ar", "عنوان النبذة", "عن المؤتمر"),
+    ("about_p1", "en", "About paragraph 1", "ICFCMA 2027 brings together researchers and practitioners in economics and finance, management, and accounting. They will discuss one question: how can institutions anticipate change and prepare for it?"),
+    ("about_p1", "ar", "الفقرة الأولى من النبذة", "يجمع المؤتمر الباحثين والممارسين في الاقتصاد والمالية والإدارة والمحاسبة حول سؤال واحد: كيف تستبق المؤسسات التغيير وتستعد له؟"),
+    ("about_p2", "en", "About paragraph 2", "The conference is organized by the College of Administrative and Financial Sciences at the University of Al-Maarif. This is its first edition."),
+    ("about_p2", "ar", "الفقرة الثانية من النبذة", "تنظم المؤتمر كلية العلوم الإدارية والمالية في جامعة المعارف، وهذه دورته الأولى."),
     ("submission_status", "en", "Submission status", "Submissions are not open yet."),
     ("submission_status", "ar", "حالة التقديم", "لم يُفتح التقديم بعد."),
+    ("submission_detail", "en", "Submission detail", "The conference submission link will appear here when submissions open. You can prepare your account and read the instructions now."),
+    ("submission_detail", "ar", "تفاصيل التقديم", "سننشر رابط رفع البحوث الخاص بالمؤتمر هنا عند فتح التقديم. يمكنك الآن تجهيز حسابك وقراءة التعليمات."),
+    ("venue_heading", "en", "Venue heading", "Venue and travel"),
+    ("venue_heading", "ar", "عنوان المكان", "مكان المؤتمر والسفر"),
+    ("venue_p1", "en", "Venue paragraph 1", "The conference will be held at the University of Al-Maarif in Ramadi, Al-Anbar Governorate, Iraq. The university was founded in 1993 as Al-Maarif University College and attained university status in 2024."),
+    ("venue_p1", "ar", "الفقرة الأولى عن المكان", "يُعقد المؤتمر في جامعة المعارف في الرمادي، محافظة الأنبار، العراق. تأسست الجامعة عام 1993 باسم كلية المعارف الجامعة، وأصبحت جامعة عام 2024."),
+    ("venue_p2", "en", "Venue paragraph 2", "Directions, accommodation options, and visa guidance for international participants will be added after the conference arrangements are approved."),
+    ("venue_p2", "ar", "الفقرة الثانية عن المكان", "ستُضاف معلومات الوصول وخيارات الإقامة وإرشادات التأشيرة للمشاركين الدوليين بعد اعتماد ترتيبات المؤتمر."),
+    ("contact_name", "en", "Contact name", "Dr. Baha Aldan Abdulsattar Faraj"),
+    ("contact_name", "ar", "اسم جهة التواصل", "د. بهاء الدين عبد الستار فرج"),
+    ("contact_role", "en", "Contact role", "Organizing committee member"),
+    ("contact_role", "ar", "صفة جهة التواصل", "عضو اللجنة المنظمة"),
+    ("contact_affiliation", "en", "Contact affiliation", "College of Administrative and Financial Sciences, University of Al-Maarif, Ramadi, Iraq"),
+    ("contact_affiliation", "ar", "انتماء جهة التواصل", "كلية العلوم الإدارية والمالية، جامعة المعارف، الرمادي، العراق"),
     ("contact_email", "en", "Contact email", "Bha.aldan@uoa.edu.iq"),
     ("contact_email", "ar", "البريد الإلكتروني", "Bha.aldan@uoa.edu.iq"),
 ]
+
+
+def ensure_site_content(db: Session) -> int:
+    created = 0
+    for key, lang, title, body in CONTENT_SEED:
+        row = db.query(ContentBlock).filter_by(key=key, lang=lang).first()
+        if row:
+            continue
+        db.add(ContentBlock(key=key, lang=lang, title=title, body=body, published=True))
+        created += 1
+    if created:
+        db.commit()
+    return created
 
 
 def seed_if_needed(db: Session) -> dict:
@@ -195,11 +234,7 @@ def seed_if_needed(db: Session) -> dict:
             created["committees"] += 1
         db.commit()
 
-    if db.query(ContentBlock).count() == 0:
-        for key, lang, title, body in CONTENT_SEED:
-            db.add(ContentBlock(key=key, lang=lang, title=title, body=body, published=True))
-            created["content"] += 1
-        db.commit()
+    created["content"] += ensure_site_content(db)
 
     if db.query(Publisher).count() == 0:
         db.add(

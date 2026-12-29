@@ -227,25 +227,19 @@ def _draft_email(db: Session, subject: str, body: str) -> Correspondence:
 
 
 def _run_email_committees(db: Session, workflow: AutomationWorkflow) -> dict:
-    pending_mail = db.query(EmailOutbox).filter(EmailOutbox.status.in_(["queued", "queued_unconfigured", "draft"])).count()
-    members = db.query(CommitteeMember).count()
-    draft = _draft_email(
-        db,
-        "Draft: committee and correspondence status",
-        f"Pending outbox items: {pending_mail}. Committee members: {members}. No email was sent.",
-    )
-    result = {
-        "pending_outbox": pending_mail,
-        "committee_members": members,
-        "draft_id": draft.id,
-        "external_action": "not_taken",
-        "gmail_configured": gmail_configured(),
-    }
+    from backend.services.committee_acceptance import run_acceptance_workflow
+
+    result = run_acceptance_workflow(db, "automation")
+    result["gmail_configured"] = gmail_configured()
     if workflow.mode == "approval":
         approval = create_approval(
             db,
             "automation_review",
-            {"workflow": workflow.key, "draft_id": draft.id, "note": "Review committee/email draft. No send requested."},
+            {
+                "workflow": workflow.key,
+                "report_file": result.get("report_file"),
+                "note": "Review verified committee acceptances. No email was sent.",
+            },
             "automation",
         )
         result["approval_id"] = approval.id
@@ -480,6 +474,17 @@ def authorize_external_actions(db: Session, actor: str, authorized: bool) -> dic
     }
 
 
+def last_correspondence_test() -> dict | None:
+    path = get_settings().data_dir / "reports" / "last-correspondence-test.json"
+    if not path.exists():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
 def control_center_state(db: Session) -> dict:
     ensure_defaults(db)
     return {
@@ -489,11 +494,19 @@ def control_center_state(db: Session) -> dict:
         "workflows": [workflow_dict(row) for row in db.query(AutomationWorkflow).order_by(AutomationWorkflow.id).all()],
         "queue": [task_dict(row) for row in db.query(AutomationTask).order_by(AutomationTask.id.desc()).limit(50).all()],
         "history": [run_dict(row) for row in db.query(AutomationRun).order_by(AutomationRun.id.desc()).limit(50).all()],
+        "last_correspondence_test": last_correspondence_test(),
     }
 
 
 async def scheduler_loop(stop: asyncio.Event) -> None:
+    from backend.services.gmail_monitor import monitor_tick
+
     while not stop.is_set():
+        # Mail checks stay independent from slower backup/monitoring workflows.
+        try:
+            await asyncio.to_thread(monitor_tick)
+        except Exception:
+            pass
         try:
             await asyncio.to_thread(tick)
         except Exception:
